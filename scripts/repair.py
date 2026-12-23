@@ -25,7 +25,7 @@ LOG_TAIL = 24_000
 EVIDENCE_LIMIT = 120_000
 FIX_SCHEMA = {"type": "object", "additionalProperties": False,
     "required": ["outcome", "root_cause", "summary", "human_action"],
-    "properties": {"outcome": {"type": "string", "enum": ["fixed", "no-safe-fix"]},
+    "properties": {"outcome": {"type": "string", "enum": ["fixed", "refresh-lockfiles", "no-safe-fix"]},
                    "root_cause": {"type": "string"}, "summary": {"type": "string"}, "human_action": {"type": "string"}}}
 REVIEW_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["verdict", "risk", "findings"],
     "properties": {"verdict": {"type": "string", "enum": ["approve", "reject"]},
@@ -116,9 +116,15 @@ def evidence(repo, number, head):
         notes = api(path + f"/check-runs/{check['id']}/annotations", {"per_page": 30}, missing_ok=True) or []
         failures.append({"check": check["name"], "log_tail": log, "log_available": log is not None,
                          "annotations": [{k: n.get(k) for k in ("path", "start_line", "message")} for n in notes]})
+    for status in api(path + f"/commits/{head}/status", {"per_page": 100})["statuses"]:
+        if status["state"] in {"failure", "error"}:
+            failures.append({"check": status["context"], "log_tail": None, "log_available": False,
+                             "annotations": [{"message": status.get("description")}]})
+    # Renovate explains lockfile problems in a comment on its own pull request.
+    notes = [c["body"][:6000] for c in paginate(path + f"/issues/{number}/comments") if c["user"]["login"] == pull["user"]["login"]][-3:]
     files = [{"filename": f["filename"], "patch": (f.get("patch") or "")[:6000]} for f in paginate(path + f"/pulls/{number}/files")]
     return {"repo": repo, "pr": number, "head": head, "base": pull["base"]["sha"], "branch": pull["head"]["ref"],
-            "title": pull["title"], "body": (pull.get("body") or "")[:8000], "files": files, "failures": failures}
+            "title": pull["title"], "body": (pull.get("body") or "")[:8000], "files": files, "failures": failures, "bot_comments": notes}
 
 # --- propose ----------------------------------------------------------------
 
@@ -133,7 +139,11 @@ def propose(data, work):
     except agent.AgentError as error:
         return {**result, "reason": str(error)}, b""
     patch = tree.patch()
-    if result["report"]["outcome"] != "fixed" or not patch.strip():
+    outcome = result["report"]["outcome"]
+    if outcome == "refresh-lockfiles" and not patch.strip():
+        # Nothing to review: verify regenerates the lockfiles with the ecosystem's own tool.
+        return {**result, "state": "ready"}, b""
+    if outcome == "no-safe-fix" or not patch.strip():
         return {**result, "state": "no-safe-fix"}, b""
     try:
         agent.assert_no_secrets(patch.decode("utf-8", "replace"))
@@ -181,7 +191,8 @@ def normalize(repo, head, base, paths, work, patch):
     tree = Tree(work).checkout(repo, head, base)
     tree.apply(patch)
     run_stage(repo, tree, owners(tree, paths), "normalize")
-    inspect(tree, policy()["agent"]["limits"], base)
+    if not inspect(tree, policy()["agent"]["limits"], base):
+        raise RuntimeError("Nothing changed after refreshing lockfiles")
     return tree.patch()
 
 # --- publish ----------------------------------------------------------------

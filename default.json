@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Shared Renovate preset. Use it with \"extends\": [\"github>dipjyotimetia/repo-index\"].",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "timezone": "Australia/Melbourne",
+  "schedule": ["* 0-8 * * 1"],
+  "labels": ["dependencies"],
+  "automerge": false,
+  "prConcurrentLimit": 5,
+  "minimumReleaseAge": "5 days",
+  "internalChecksFilter": "strict",
+  "postUpdateOptions": ["gomodTidy"],
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null,
+    "schedule": ["at any time"],
+    "addLabels": ["security"]
+  },
+  "packageRules": [
+    {
+      "description": "One pull request per ecosystem for minor and patch updates; majors stay separate",
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "groupName": "{{manager}} non-major"
+    }
+  ]
+}

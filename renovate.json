@@ -1,0 +1,11 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>dipjyotimetia/repo-index"],
+  "packageRules": [
+    {
+      "description": "Review agent CLI updates on their own: they run with a subscription credential",
+      "matchFileNames": ["tools/package.json"],
+      "groupName": "agent CLIs"
+    }
+  ]
+}

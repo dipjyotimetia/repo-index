@@ -21,8 +21,23 @@ Everything except the agent steps is plain Python with no dependencies. Agents a
    **ChatGPT Plus and Pro cannot run Codex here.** OpenAI [says not to use](https://learn.chatgpt.com/docs/auth/ci-cd-auth) a ChatGPT login (`auth.json`) in public repositories, and this one is public. Use the local command below instead. Metered API keys are never passed to an agent, so a run cannot create API charges.
 2. Run **Check agent credentials**.
 3. Run **Agent dependency repair** in `dry-run` mode. It runs the whole pipeline and writes the result to the job summary, without touching any pull request.
-4. **For live mode, create a GitHub App** with repository permissions Actions: read, Checks: read, Contents: write, Pull requests: write. Install it only on the repositories in `catalog/maintenance.yaml`. Set the variable `AGENT_APP_CLIENT_ID` and the secret `AGENT_APP_PRIVATE_KEY`. Dry runs work without it, but failure logs may be missing.
+4. **For live mode, create a GitHub App** with repository permissions Actions: read, Checks: read, Commit statuses: read, Contents: write, Pull requests: write. Install it only on the repositories in `catalog/maintenance.yaml`. Set the variable `AGENT_APP_CLIENT_ID` and the secret `AGENT_APP_PRIVATE_KEY`. Dry runs work without it, but failure logs may be missing.
 5. **Turn on schedules** with repository variables: `AGENT_REPAIR_MODE` = `dry-run` or `live`, and `AGENT_CURATION` = `on`. Unset means off. `AGENT_CLAUDE_MODEL` and `AGENT_CODEX_MODEL` optionally pick a model.
+
+## Dependency updates with Renovate
+
+Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate) and choose *Only select repositories*. Its PRs come from `renovate[bot]`, which `catalog/maintenance.yaml` already accepts. The app in step 4 above is separate: it lets this repository push fixes.
+
+[`default.json`](../default.json) is a shared preset: weekly, five-day cooldown, one PR per ecosystem for minor and patch updates, separate majors, no automerge. To move another repository to it, delete `.github/dependabot.yml` and add `renovate.json`, carrying over any ignore rules:
+
+```json
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>dipjyotimetia/repo-index"]
+}
+```
+
+Keep Dependabot *alerts* on, because Renovate reads them, and turn Dependabot *security updates* off to avoid duplicate PRs. Repositories still on Dependabot keep working with the repair agent. If you ever self-host Renovate with your own app, add that app's `name[bot]` login to `bot_accounts`.
 
 ## How a repair works
 

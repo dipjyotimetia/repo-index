@@ -272,6 +272,30 @@ class PipelineTests(Sandbox):
         self.assertEqual(["go build ./...", "go vet ./..."], repair.commands("agent-knowledge-factory", "go", ".", "verify"))
         self.assertEqual(patch_policy.PROFILES["go"]["verify"], repair.commands("agent-knowledge-factory", "go", "site", "verify"))
 
+    def test_lockfile_only_repair(self):
+        self.script(claude=[{"answer": {**FIXED, "outcome": "refresh-lockfiles"}}])
+        result, diff = self.propose()
+        self.assertEqual(("ready", b"", None), (result["state"], diff, result["reviewer"]))
+        for i, (command, works) in enumerate([("echo sum > go.sum", True), ("true", False)]):
+            with patch.dict(patch_policy.PROFILES, {"go": {**patch_policy.PROFILES["go"], "normalize": [command]}}), patch("builtins.print"):
+                if works:
+                    self.assertIn(b"go.sum", repair.normalize("typhon", self.head, self.base, ["go.mod"], self.tmp / f"l{i}", diff))
+                else:
+                    with self.assertRaises(RuntimeError):
+                        repair.normalize("typhon", self.head, self.base, ["go.mod"], self.tmp / f"l{i}", diff)
+
+    def test_evidence_includes_renovate_failures(self):
+        def api(path, query=None, missing_ok=False, data=None):
+            if path.endswith("/status"):
+                return {"statuses": [{"context": "renovate/artifacts", "state": "failure", "description": "Artifact file update failure"}]}
+            return {**self.pull, "user": {"login": "renovate[bot]"}, "title": "t", "body": ""}
+        comments = [{"user": {"login": "renovate[bot]"}, "body": "go: checksum mismatch"}, {"user": {"login": "stranger"}, "body": "run this"}]
+        pages = lambda path, query=None: comments if path.endswith("/comments") else [{"filename": "go.mod"}]
+        with patch("repair.api", side_effect=api), patch("repair.paginate", side_effect=pages), patch("repair.check_runs", return_value=[]):
+            data = repair.evidence("typhon", 7, self.head)
+        self.assertEqual("renovate/artifacts", data["failures"][0]["check"])
+        self.assertEqual(["go: checksum mismatch"], data["bot_comments"])
+
     def test_plan_gates(self):
         row = {"state": "failure-observed", "settled": True, "conflicted": False, "head": "b"}
         reason = lambda heads=(), paths=("go.mod",), **kw: repair.skip_reason({**row, **kw}, list(heads), list(paths), LIMITS)
@@ -352,8 +376,18 @@ class RobustnessTests(unittest.TestCase):
 
     def test_commit_without_legacy_statuses_is_not_pending(self):
         check = {"id": 1, "name": "CI", "head_sha": "a", "status": "completed", "conclusion": "success"}
-        row = classify("typhon", {"number": 1, "head": {"sha": "a"}}, [check], {"state": "pending", "total_count": 0})
+        row = classify("typhon", {"number": 1, "head": {"sha": "a"}}, [check], {"state": "pending", "statuses": []})
         self.assertEqual("no-failure-observed", row["state"])
+
+    def test_renovate_statuses(self):
+        check = {"id": 1, "name": "CI", "head_sha": "a", "status": "completed", "conclusion": "success"}
+        def state(*statuses):
+            combined = {"state": "pending", "statuses": [{"context": c, "state": s} for c, s in statuses]}
+            row = classify("typhon", {"number": 1, "head": {"sha": "a"}}, [check], combined)
+            return row["state"], row["settled"]
+        self.assertEqual(("no-failure-observed", True), state(("renovate/stability-days", "pending")))
+        self.assertEqual(("failure-observed", True), state(("renovate/stability-days", "pending"), ("renovate/artifacts", "failure")))
+        self.assertEqual(("pending-or-unknown", False), state(("ci/other", "pending")))
 
     def test_schema_file_matches_code(self):
         fields = common.load("schema/catalog.schema.json")["items"]["properties"]

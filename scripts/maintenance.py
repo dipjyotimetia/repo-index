@@ -4,6 +4,15 @@ from common import OWNER, api, paginate, load, public_repo, check_catalog
 
 FAILED={"failure","timed_out","action_required","startup_failure"}
 
+# Renovate's own advisory statuses say nothing about whether the update builds.
+ADVISORY={"renovate/stability-days","renovate/merge-confidence"}
+
+def legacy_states(statuses):
+    """States of the commit statuses that matter; the combined state includes advisory ones."""
+    if "statuses" not in statuses:
+        return {statuses.get("state")} - {None}
+    return {s["state"] for s in statuses["statuses"] if s["context"] not in ADVISORY}
+
 def latest_checks(checks, sha):
     """Keep the newest run of each check that belongs to this exact commit."""
     latest={}
@@ -15,10 +24,9 @@ def classify(repo, pr, checks, statuses):
     sha=pr["head"]["sha"]
     checks=latest_checks(checks,sha)
     failed=any(c.get("conclusion") in FAILED for c in checks)
-    failed |= statuses.get("state") in {"failure","error"}
-    # GitHub reports "pending" for a commit with no legacy statuses at all.
-    legacy_pending=statuses.get("state")=="pending" and statuses.get("total_count")!=0
-    pending=any(c.get("status")!="completed" for c in checks) or legacy_pending
+    legacy=legacy_states(statuses)
+    failed |= bool(legacy & {"failure","error"})
+    pending=any(c.get("status")!="completed" for c in checks) or "pending" in legacy
     # A green subset cannot establish all required branch checks.
     state="failure-observed" if failed else "pending-or-unknown" if pending or not checks else "no-failure-observed"
     return {"repo":repo,"pr":pr["number"],"head":sha,"state":state,"settled":not pending}
@@ -50,7 +58,7 @@ def observe(policy):
                     continue
                 sha=pr["head"]["sha"]
                 checks=check_runs(path,sha)
-                statuses=api(path+f"/commits/{sha}/status")
+                statuses=api(path+f"/commits/{sha}/status",{"per_page":100})
                 # Re-read before reporting to prevent stale-head attribution.
                 live=api(path+f"/pulls/{pr['number']}")
                 if live["state"]!="open" or live["head"]["sha"]!=sha:
