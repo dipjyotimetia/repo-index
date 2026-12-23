@@ -1,6 +1,7 @@
 {
   "projects": [
     {
+      "agent_maintenance": true,
       "archived": false,
       "category": "agents",
       "docs": "https://dipjyotimetia.github.io/agent-knowledge-factory/",
@@ -24,6 +25,7 @@
       "url": "https://github.com/dipjyotimetia/agent-knowledge-factory"
     },
     {
+      "agent_maintenance": true,
       "archived": false,
       "category": "distributed",
       "docs": "https://dipjyotimetia.github.io/distributed-systems/",
@@ -48,6 +50,7 @@
       "url": "https://github.com/dipjyotimetia/distributed-systems"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "agents",
       "docs": "https://dipjyotimetia.github.io/nightporter/",
@@ -69,6 +72,7 @@
       "url": "https://github.com/dipjyotimetia/nightporter"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "api",
       "docs": "https://docs.restura.dev/",
@@ -109,6 +113,7 @@
       "url": "https://github.com/dipjyotimetia/restura"
     },
     {
+      "agent_maintenance": true,
       "archived": false,
       "category": "reliability",
       "docs": "https://dipjyotimetia.github.io/typhon/",
@@ -131,6 +136,7 @@
       "url": "https://github.com/dipjyotimetia/typhon"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "reliability",
       "docs": null,
@@ -153,6 +159,7 @@
       "url": "https://github.com/dipjyotimetia/adk-incident-investigator"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "testing",
       "docs": null,
@@ -179,6 +186,7 @@
       "url": "https://github.com/dipjyotimetia/ApiTestAutomation"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "testing",
       "docs": null,
@@ -205,6 +213,7 @@
       "url": "https://github.com/dipjyotimetia/CypressTestFramework"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "agents",
       "docs": null,
@@ -226,6 +235,7 @@
       "url": "https://github.com/dipjyotimetia/deep-agent-action"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "productivity",
       "docs": null,
@@ -247,6 +257,7 @@
       "url": "https://github.com/dipjyotimetia/devstrap"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "applications",
       "docs": null,
@@ -267,6 +278,7 @@
       "url": "https://github.com/dipjyotimetia/EdgeStat"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "distributed",
       "docs": null,
@@ -295,6 +307,7 @@
       "url": "https://github.com/dipjyotimetia/EventShark"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "agents",
       "docs": null,
@@ -325,6 +338,7 @@
       "url": "https://github.com/dipjyotimetia/friday"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "experiments",
       "docs": null,
@@ -344,6 +358,7 @@
       "url": "https://github.com/dipjyotimetia/go-crypto"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "distributed",
       "docs": null,
@@ -366,6 +381,7 @@
       "url": "https://github.com/dipjyotimetia/GoGinApi"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "reliability",
       "docs": null,
@@ -386,6 +402,7 @@
       "url": "https://github.com/dipjyotimetia/gotest-report"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "distributed",
       "docs": null,
@@ -406,6 +423,7 @@
       "url": "https://github.com/dipjyotimetia/gRPC"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "distributed",
       "docs": null,
@@ -428,6 +446,7 @@
       "url": "https://github.com/dipjyotimetia/gRPC-buf"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "testing",
       "docs": null,
@@ -472,6 +491,7 @@
       "url": "https://github.com/dipjyotimetia/HybridTestFramework"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "agents",
       "docs": null,
@@ -504,6 +524,7 @@
       "url": "https://github.com/dipjyotimetia/JARVIS"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "api",
       "docs": null,
@@ -526,6 +547,7 @@
       "url": "https://github.com/dipjyotimetia/kafka-avro-mcp"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "distributed",
       "docs": null,
@@ -546,6 +568,7 @@
       "url": "https://github.com/dipjyotimetia/KafkaWorld"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "testing",
       "docs": null,
@@ -584,6 +607,7 @@
       "url": "https://github.com/dipjyotimetia/MobileTestFramework"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "api",
       "docs": null,
@@ -611,6 +635,7 @@
       "url": "https://github.com/dipjyotimetia/openapi-go-mcp"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "agents",
       "docs": null,
@@ -630,6 +655,7 @@
       "url": "https://github.com/dipjyotimetia/personal-agent-os"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "experiments",
       "docs": null,
@@ -647,6 +673,7 @@
       "url": "https://github.com/dipjyotimetia/playwright"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "testing",
       "docs": null,
@@ -675,6 +702,7 @@
       "url": "https://github.com/dipjyotimetia/PlaywrightTestFramework"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "testing",
       "docs": null,
@@ -696,6 +724,7 @@
       "url": "https://github.com/dipjyotimetia/PostMortem"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "distributed",
       "docs": null,
@@ -720,6 +749,7 @@
       "url": "https://github.com/dipjyotimetia/pubsub-emulator"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "reliability",
       "docs": null,
@@ -739,6 +769,7 @@
       "url": "https://github.com/dipjyotimetia/replow"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "applications",
       "docs": "https://dipjyotimetia.github.io/SafeFlow/",
@@ -759,6 +790,7 @@
       "url": "https://github.com/dipjyotimetia/SafeFlow"
     },
     {
+      "agent_maintenance": false,
       "archived": false,
       "category": "testing",
       "docs": null,

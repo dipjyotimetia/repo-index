@@ -1,0 +1,22 @@
+name: Check agent credentials
+# Run once after adding a subscription secret. Sends one tiny request per configured provider.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/agent-cli
+      - run: python scripts/agent.py --ping
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
+          AGENT_CLAUDE_MODEL: ${{ vars.AGENT_CLAUDE_MODEL }}
+          AGENT_CODEX_MODEL: ${{ vars.AGENT_CODEX_MODEL }}

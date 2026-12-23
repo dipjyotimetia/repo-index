@@ -7,5 +7,24 @@
   "bot_accounts": [
     "dependabot[bot]",
     "renovate[bot]"
-  ]
+  ],
+  "agent": {
+    "providers": ["claude", "codex"],
+    "limits": {
+      "max_prs_per_run": 3,
+      "max_attempts_per_pr": 2,
+      "max_turns": 60,
+      "agent_timeout_minutes": 30,
+      "max_changed_files": 15,
+      "max_changed_lines": 400
+    },
+    "verify": {
+      "agent-knowledge-factory": {
+        "go:.": ["go build ./...", "go vet ./..."]
+      },
+      "distributed-systems": {
+        "npm:kubernetes/testing": ["npm ci --no-audit --no-fund"]
+      }
+    }
+  }
 }

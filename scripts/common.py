@@ -1,6 +1,8 @@
 """Catalogue storage and public GitHub API access; standard library only."""
 import json
 import os
+import re
+import time
 import urllib.request
 import urllib.error
 import urllib.parse
@@ -19,20 +21,79 @@ def write(path, value):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True)+"\n", encoding="utf-8")
 
-def api(path, query=None, missing_ok=False):
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Surface redirects so credentials are never forwarded to another host."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+RETRY_STATUS = {429, 500, 502, 503, 504}
+ATTEMPTS = 4
+MAX_WAIT = 90
+
+def _retry_wait(error, attempt):
+    """Seconds to wait before retrying an HTTP error, or None when it is final."""
+    headers = error.headers or {}
+    limited = error.code in {403, 429} and (headers.get("Retry-After") or headers.get("X-RateLimit-Remaining") == "0")
+    if limited:
+        wait = headers.get("Retry-After") or float(headers.get("X-RateLimit-Reset") or 0) - time.time()
+        wait = max(1.0, float(wait))
+        return wait if wait <= MAX_WAIT else None
+    return 2.0 ** attempt if error.code in RETRY_STATUS else None
+
+def _request(path, query=None, data=None):
     url = "https://api.github.com/" + path.lstrip("/")
     if query:
         url += "?" + urllib.parse.urlencode(query)
     headers = {"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"repo-index"}
     if token := os.getenv("GH_TOKEN"):
         headers["Authorization"] = "Bearer " + token
+    body = None if data is None else json.dumps(data).encode()
+    return urllib.request.Request(url, data=body, headers=headers)
+
+def api(path, query=None, missing_ok=False, data=None):
+    """Call the GitHub API. Reads retry transient failures; writes are sent once."""
+    attempts = ATTEMPTS if data is None else 1
+    for attempt in range(attempts):
+        try:
+            with _OPENER.open(_request(path, query, data), timeout=30) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            if missing_ok and error.code == 404:
+                return None
+            if error.code in {301, 307, 308} and data is None:
+                raise RuntimeError(f"GitHub API moved: {path} (renamed or transferred repository?)") from None
+            wait = _retry_wait(error, attempt)
+            if wait is None or attempt == attempts - 1:
+                raise RuntimeError(f"GitHub API {error.code}: {path}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            wait = 2.0 ** attempt
+            if attempt == attempts - 1:
+                raise RuntimeError(f"GitHub API unreachable: {path}") from None
+        time.sleep(wait)
+
+def download_log(path, limit):
+    """Return the tail of a redirected text download, or None if it is unavailable.
+
+    The signed storage URL is fetched without the GitHub credential.
+    """
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers),timeout=30) as response:
-            return json.load(response)
+        _OPENER.open(_request(path), timeout=30).close()
+        return None
     except urllib.error.HTTPError as error:
-        if missing_ok and error.code == 404:
-            return None
-        raise RuntimeError(f"GitHub API {error.code}: {path}") from None
+        location = error.headers.get("Location") if error.code in {301, 302, 307} else None
+    except (urllib.error.URLError, TimeoutError, ConnectionError):
+        return None
+    if not location or urllib.parse.urlparse(location).scheme != "https":
+        return None
+    try:
+        with urllib.request.urlopen(location, timeout=60) as response:
+            tail = b""
+            while chunk := response.read(1 << 16):
+                tail = (tail + chunk)[-limit:]
+            return tail.decode("utf-8", "replace")
+    except (urllib.error.URLError, TimeoutError, ConnectionError):
+        return None
 
 def paginate(path, query=None):
     page=1
@@ -58,7 +119,6 @@ def check_catalog():
     projects=load("catalog/projects.yaml")
     taxonomy=load("catalog/taxonomy.yaml")
     seen=set()
-    import re
     for p in projects:
         if set(p)!={"repo","category","maturity","featured","summary","technologies","docs"}:
             raise ValueError("Unexpected project fields")
@@ -76,7 +136,26 @@ def check_catalog():
             u=urllib.parse.urlparse(p["docs"])
             if u.scheme!="https" or not u.hostname or u.username or u.password:
                 raise ValueError(f"Invalid docs URL: {n}")
-    policy=load("catalog/maintenance.yaml")
-    if set(policy) != {"repositories","bot_accounts"} or not set(policy["repositories"]) <= set(project_index()):
-        raise ValueError("Maintenance allowlist must contain only catalogued repositories")
+    check_policy(load("catalog/maintenance.yaml"), {p["repo"] for p in projects})
     return projects,taxonomy
+
+POLICY_FIELDS={"repositories","bot_accounts","agent"}
+LIMITS={"max_prs_per_run","max_attempts_per_pr","max_turns","agent_timeout_minutes","max_changed_files","max_changed_lines"}
+
+def check_policy(policy, catalogued):
+    if set(policy)!=POLICY_FIELDS or not set(policy["repositories"])<=catalogued:
+        raise ValueError("Maintenance allowlist must contain only catalogued repositories")
+    agent=policy["agent"]
+    if set(agent)!={"providers","limits","verify"}:
+        raise ValueError("Unexpected agent policy fields")
+    if not agent["providers"] or not set(agent["providers"])<={"claude","codex"} or len(set(agent["providers"]))!=len(agent["providers"]):
+        raise ValueError("Agent providers must be a non-empty ordering of claude and codex")
+    if set(agent["limits"])!=LIMITS or any(type(v) is not int or v<1 for v in agent["limits"].values()):
+        raise ValueError("Agent limits must be positive integers")
+    if not set(agent["verify"])<=set(policy["repositories"]):
+        raise ValueError("Verify overrides must name allowlisted repositories")
+    for overrides in agent["verify"].values():
+        if any(not re.fullmatch(r"(go|npm|uv|gradle):[\w./-]+",key) for key in overrides):
+            raise ValueError("Verify override keys must be profile:directory")
+        if any(not cmds or any(not isinstance(c,str) or not c.strip() for c in cmds) for cmds in overrides.values()):
+            raise ValueError("Verify overrides must be non-empty command lists")

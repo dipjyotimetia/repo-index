@@ -1,0 +1,9 @@
+{
+  "name": "repo-index-agent-tools",
+  "private": true,
+  "description": "Pinned agent CLIs used by the agent workflows",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.357",
+    "@openai/codex": "0.180.0"
+  }
+}
