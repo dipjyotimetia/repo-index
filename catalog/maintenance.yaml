@@ -1,7 +1,6 @@
 {
   "repositories": [
     "nightporter",
-    "dipjyotimetia.github.io",
     "deep-agent-action",
     "kafka-avro-mcp",
     "typhon",

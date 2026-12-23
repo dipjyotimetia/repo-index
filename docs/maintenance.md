@@ -7,7 +7,7 @@
 | Agent catalogue curation | on demand; weekly if enabled | PR in this repository | subscription |
 | Agent dependency repair | on demand; daily if enabled | one commit and one comment on a bot PR | subscription, GitHub App |
 
-Everything except the agent steps is plain Python with no dependencies. Agents are used only where judgement is needed: describing an unfamiliar repository, diagnosing a failed update, and reviewing a proposed fix.
+Everything except the agent steps is plain Python with no dependencies. Agents are used only where judgement is needed: describing a repository, diagnosing a failed update, and reviewing a proposed fix.
 
 ## Set up the agents
 
@@ -26,7 +26,7 @@ Everything except the agent steps is plain Python with no dependencies. Agents a
 
 ## Dependency updates with Renovate
 
-Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate), choose *Only select repositories*, and select the ones listed in `catalog/maintenance.yaml`. Any other repository the app can see gets a "Configure Renovate" pull request. Its PRs come from `renovate[bot]`, which `catalog/maintenance.yaml` already accepts. The app in step 4 above is separate: it lets this repository push fixes.
+Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate), choose *Only select repositories*, and select the ones listed in `catalog/maintenance.yaml`. Any other repository the app can see gets a "Configure Renovate" pull request. A private repository can use the preset too, but never add it to this repository: the catalogue, the audit report and the repair logs are public. Its PRs come from `renovate[bot]`, which `catalog/maintenance.yaml` already accepts. The app in step 4 above is separate: it lets this repository push fixes.
 
 [`default.json`](../default.json) is a shared preset: weekly, five-day cooldown, one PR per ecosystem for minor and patch updates, separate majors, no automerge. To move another repository to it, delete `.github/dependabot.yml` and add `renovate.json`, carrying over any ignore rules:
 
@@ -90,12 +90,12 @@ The patch and report are saved to `repair-output/`. Add `--verify` to also run t
 The agent sees only a repository's public README, file list, languages and description. An entry is accepted only if its supporting quotes appear word for word in the README; technologies and documentation links absent from that evidence are dropped. Unclear repositories stay unreviewed. `featured` is never set by an agent. To re-review entries, run the workflow with their names, or locally:
 
 ```bash
-REPO_INDEX_LOCAL_LOGIN=1 python scripts/curate.py propose --repos "go-crypto playwright"
+REPO_INDEX_LOCAL_LOGIN=1 python scripts/curate.py propose --repos "typhon pubsub-emulator"
 ```
 
 ## Public data
 
-The refresh uses the public repository endpoint, keeps owned public non-forks, and queries stable GitHub releases. Transient errors are retried; remaining errors fail the run without rewriting the snapshot. A missing repository blocks publication until a human decides whether it was renamed, deleted or made private; renames are recognised by repository id and named in the error.
+The refresh looks up only the repositories in `catalog/projects.yaml` and their latest stable GitHub release; it never lists or adds others. Transient errors are retried; remaining errors fail the run without rewriting the snapshot. A repository that was renamed, deleted or made private stops the refresh, and the error names it.
 
 The audit reports observed failures, pending or unknown, and no observed failure. It never declares a repository healthy, and reports contain no logs, PR text or secrets.
 

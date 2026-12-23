@@ -1,8 +1,9 @@
+import re
 import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from common import public_repo, check_catalog, OWNER
+from common import ROOT, public_repo, check_catalog, OWNER
 from discover import collect
 from maintenance import classify
 from unittest.mock import patch
@@ -17,19 +18,27 @@ class CatalogueTests(unittest.TestCase):
         for obj in [repo(private=True),repo(visibility="private"),repo(fork=True),repo(owner={"login":"other"}),repo("screenshots"),repo("repo-index")]:
             self.assertFalse(public_repo(obj))
     def test_partial_discovery_fails_closed(self):
-        with patch("discover.project_index",return_value={"restura":{},"typhon":{}}):
-            with self.assertRaises(ValueError):
-                collect([repo()],lambda name:None)
-    def test_new_repo_requires_curation(self):
-        with patch("discover.project_index",return_value={"restura":{}}):
-            out=collect([repo(),repo("new"),repo("invisible",private=True)],lambda name:None)
-        self.assertEqual(["new"],out["unreviewed"])
-        self.assertEqual(["restura"],list(out["repositories"]))
+        for found in (None,repo(private=True),repo("renamed")):
+            with patch("discover.project_index",return_value={"typhon":{}}),self.assertRaisesRegex(ValueError,"typhon"):
+                collect(lambda name:found,lambda name:None)
+    def test_only_catalogued_repositories_are_looked_up(self):
+        asked=[]
+        with patch("discover.project_index",return_value={"typhon":{}}):
+            out=collect(lambda name:asked.append(name) or repo(name),lambda name:None)
+        self.assertEqual(["typhon"],asked)
+        self.assertEqual({"repositories"},set(out))
+        self.assertEqual("none",out["repositories"]["typhon"]["release_status"])
+    def test_published_pages_match_the_catalogue(self):
+        projects={p["repo"] for p in check_catalog()[0]}
+        for page in ("README.md","docs/index.html","docs/llms.txt"):
+            text=(ROOT/page).read_text(encoding="utf-8")
+            self.assertEqual(projects,set(re.findall(rf"https://github.com/{OWNER}/([\w.-]+)",text))-{"repo-index"},page)
+        self.assertNotRegex((ROOT/"docs/llms.txt").read_text(encoding="utf-8"),r"\]\((?!https://)")
     def test_invalid_release_lookup_aborts(self):
         def fail(_): raise RuntimeError("rate limit")
         with patch("discover.project_index",return_value={"restura":{}}):
             with self.assertRaises(RuntimeError):
-                collect([repo()],fail)
+                collect(repo,fail)
     def test_editorial_catalog(self):
         p,t=check_catalog()
         self.assertTrue(p)

@@ -11,26 +11,26 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 import agent
-from common import OWNER, ROOT, api, check_catalog, load, public_repo
+from common import OWNER, ROOT, api, check_catalog, public_repo
 
 PROPOSABLE_MATURITY = ["active", "earlier", "experimental", "research", "specification"]
 MAX_PER_RUN = 5
 
 def schema(taxonomy):
     text = {"type": "string"}
-    properties = {"summary": text, "category": {"type": "string", "enum": [k for k in taxonomy if k != "experiments"]},
+    properties = {"summary": text, "category": {"type": "string", "enum": list(taxonomy)},
                   "maturity": {"type": "string", "enum": PROPOSABLE_MATURITY},
                   "technologies": {"type": "array", "items": text}, "docs": text,
                   "evidence": {"type": "array", "items": text},
                   "confidence": {"type": "string", "enum": ["low", "medium", "high"]}}
     return {"type": "object", "additionalProperties": False, "required": list(properties), "properties": properties}
 
-def candidates(projects, snapshot, requested=()):
-    """Requested names, otherwise entries nobody has reviewed plus newly discovered repositories."""
-    known = [p["repo"] for p in projects] + snapshot["unreviewed"]
+def candidates(projects, requested=()):
+    """Requested catalogue entries, otherwise the ones nobody has reviewed. Never adds a repository."""
+    known = [p["repo"] for p in projects]
     if unknown := set(requested) - set(known):
-        raise ValueError("Not a public catalogue candidate: " + ", ".join(sorted(unknown)))
-    pending = [p["repo"] for p in projects if p["maturity"] == "unreviewed"] + snapshot["unreviewed"]
+        raise ValueError("Not in the catalogue: " + ", ".join(sorted(unknown)))
+    pending = [p["repo"] for p in projects if p["maturity"] == "unreviewed"]
     return list(dict.fromkeys(requested or pending))[:MAX_PER_RUN]
 
 def collect(name):
@@ -110,7 +110,7 @@ def main():
     options = parser.parse_args()
     projects, taxonomy = check_catalog()
     if options.stage == "propose":
-        names = candidates(projects, load("catalog/snapshot.json"), options.repos.split())
+        names = candidates(projects, options.repos.split())
         options.file.write_text(json.dumps(propose(names, taxonomy), indent=2, ensure_ascii=False), encoding="utf-8")
         return
     accepted = json.loads(options.file.read_text(encoding="utf-8"))["accepted"]
