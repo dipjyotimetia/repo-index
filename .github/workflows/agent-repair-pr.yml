@@ -41,6 +41,7 @@ jobs:
           permission-checks: read
           permission-contents: read
           permission-pull-requests: read
+          permission-statuses: read
       - name: Collect failure evidence
         run: python scripts/repair.py evidence --repo "$REPO" --pr "$PR" --head "$HEAD" --out "$RUNNER_TEMP/repair"
         env:
