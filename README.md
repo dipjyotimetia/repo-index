@@ -10,15 +10,15 @@ A curated index of Dipjyoti Metia's public engineering projects. Independent res
 
 - [agent-knowledge-factory](https://github.com/dipjyotimetia/agent-knowledge-factory) — Reviewed knowledge publication and approved context retrieval for agents; synthetic evaluation and replay. **research** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/agent-knowledge-factory/). Technologies: Go, PostgreSQL, pgvector, Temporal, MCP.
 - [distributed-systems](https://github.com/dipjyotimetia/distributed-systems) — Synthetic banking system for studying event flows, distributed failures and recovery. **research** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/distributed-systems/). Technologies: Kafka, Temporal, PostgreSQL, Kubernetes, OpenTelemetry, gRPC.
-- [nightporter](https://github.com/dipjyotimetia/nightporter) — Self-hosted persistent personal agent with sandboxing and human approvals. **experimental** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/nightporter/). Technologies: TypeScript, Bun, Docker.
+- [nightporter](https://github.com/dipjyotimetia/nightporter) — Self-hosted persistent personal agent with sandboxing and human approvals. **experimental** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/nightporter/). Technologies: TypeScript, Bun, Docker.
 - [restura](https://github.com/dipjyotimetia/restura) — Local-first multi-protocol API client with agent tools and optional owner-controlled storage sync. **active** · Stable release not checked · [Docs](https://docs.restura.dev/). Technologies: TypeScript, Electron, Cloudflare Workers, HTTP, gRPC, GraphQL, Kafka, MQTT, MCP.
 - [typhon](https://github.com/dipjyotimetia/typhon) — Load testing for multi-step journeys with separate service and generator validity verdicts. **experimental** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/typhon/). Technologies: Go, gRPC, Kafka, OpenTelemetry.
 
 ## AI & agent infrastructure
 
 - [agent-knowledge-factory](https://github.com/dipjyotimetia/agent-knowledge-factory) — Reviewed knowledge publication and approved context retrieval for agents; synthetic evaluation and replay. **research** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/agent-knowledge-factory/). Technologies: Go, PostgreSQL, pgvector, Temporal, MCP.
-- [nightporter](https://github.com/dipjyotimetia/nightporter) — Self-hosted persistent personal agent with sandboxing and human approvals. **experimental** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/nightporter/). Technologies: TypeScript, Bun, Docker.
-- [deep-agent-action](https://github.com/dipjyotimetia/deep-agent-action) — Coding agent GitHub Action that plans, edits, tests and opens pull requests. **active** · Stable release not checked. Technologies: TypeScript, GitHub Actions, Deep Agents.
+- [nightporter](https://github.com/dipjyotimetia/nightporter) — Self-hosted persistent personal agent with sandboxing and human approvals. **experimental** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/nightporter/). Technologies: TypeScript, Bun, Docker.
+- [deep-agent-action](https://github.com/dipjyotimetia/deep-agent-action) — Coding agent GitHub Action that plans, edits, tests and opens pull requests. **active** · 🤖 · Stable release not checked. Technologies: TypeScript, GitHub Actions, Deep Agents.
 - [friday](https://github.com/dipjyotimetia/friday) — AI test agent for generating tests from issue context and executing APIs. **experimental** · Stable release not checked. Technologies: Python, LangChain, React, FastAPI.
 - [JARVIS](https://github.com/dipjyotimetia/JARVIS) — AI-powered CLI for API test scenarios, data generation and failure analysis. **experimental** · Stable release not checked. Technologies: Go, OpenAPI, LLM.
 - [personal-agent-os](https://github.com/dipjyotimetia/personal-agent-os) — Documentation-first specification for a self-hosted personal assistant; no application implementation. **specification** · Stable release not checked. Technologies: Architecture specifications.
@@ -26,8 +26,8 @@ A curated index of Dipjyoti Metia's public engineering projects. Independent res
 ## API & MCP tooling
 
 - [restura](https://github.com/dipjyotimetia/restura) — Local-first multi-protocol API client with agent tools and optional owner-controlled storage sync. **active** · Stable release not checked · [Docs](https://docs.restura.dev/). Technologies: TypeScript, Electron, Cloudflare Workers, HTTP, gRPC, GraphQL, Kafka, MQTT, MCP.
-- [kafka-avro-mcp](https://github.com/dipjyotimetia/kafka-avro-mcp) — Generate fixed-topic MCP producer tools from Avro event contracts and overlays. **active** · Stable release not checked. Technologies: Go, Kafka, Avro, MCP.
-- [openapi-go-mcp](https://github.com/dipjyotimetia/openapi-go-mcp) — Generate Go MCP tools from OpenAPI and Swagger contracts. **active** · Stable release not checked. Technologies: Go, OpenAPI, MCP.
+- [kafka-avro-mcp](https://github.com/dipjyotimetia/kafka-avro-mcp) — Generate fixed-topic MCP producer tools from Avro event contracts and overlays. **active** · 🤖 · Stable release not checked. Technologies: Go, Kafka, Avro, MCP.
+- [openapi-go-mcp](https://github.com/dipjyotimetia/openapi-go-mcp) — Generate Go MCP tools from OpenAPI and Swagger contracts. **active** · 🤖 · Stable release not checked. Technologies: Go, OpenAPI, MCP.
 
 ## Performance & reliability
 
@@ -44,7 +44,7 @@ A curated index of Dipjyoti Metia's public engineering projects. Independent res
 - [gRPC](https://github.com/dipjyotimetia/gRPC) — Introductory gRPC examples. **earlier** · Stable release not checked. Technologies: Go, gRPC.
 - [gRPC-buf](https://github.com/dipjyotimetia/gRPC-buf) — Connect-based REST and gRPC service with PostgreSQL persistence. **experimental** · Stable release not checked. Technologies: Go, Connect, PostgreSQL, Buf.
 - [KafkaWorld](https://github.com/dipjyotimetia/KafkaWorld) — Kafka learning examples and notes on topics, partitions and offsets. **earlier** · Stable release not checked. Technologies: Java, Kafka.
-- [pubsub-emulator](https://github.com/dipjyotimetia/pubsub-emulator) — Local Google Cloud Pub/Sub emulator for event-driven development. **maintained** · Stable release not checked. Technologies: Go, Pub/Sub, Docker.
+- [pubsub-emulator](https://github.com/dipjyotimetia/pubsub-emulator) — Local Google Cloud Pub/Sub emulator for event-driven development. **maintained** · 🤖 · Stable release not checked. Technologies: Go, Pub/Sub, Docker.
 
 ## Developer productivity
 

@@ -50,7 +50,7 @@
       "url": "https://github.com/dipjyotimetia/distributed-systems"
     },
     {
-      "agent_maintenance": false,
+      "agent_maintenance": true,
       "archived": false,
       "category": "agents",
       "docs": "https://dipjyotimetia.github.io/nightporter/",
@@ -213,7 +213,7 @@
       "url": "https://github.com/dipjyotimetia/CypressTestFramework"
     },
     {
-      "agent_maintenance": false,
+      "agent_maintenance": true,
       "archived": false,
       "category": "agents",
       "docs": null,
@@ -524,7 +524,7 @@
       "url": "https://github.com/dipjyotimetia/JARVIS"
     },
     {
-      "agent_maintenance": false,
+      "agent_maintenance": true,
       "archived": false,
       "category": "api",
       "docs": null,
@@ -607,7 +607,7 @@
       "url": "https://github.com/dipjyotimetia/MobileTestFramework"
     },
     {
-      "agent_maintenance": false,
+      "agent_maintenance": true,
       "archived": false,
       "category": "api",
       "docs": null,
@@ -724,7 +724,7 @@
       "url": "https://github.com/dipjyotimetia/PostMortem"
     },
     {
-      "agent_maintenance": false,
+      "agent_maintenance": true,
       "archived": false,
       "category": "distributed",
       "docs": null,
