@@ -12,7 +12,7 @@ function filter() {
     card.hidden = !shown;
     count += Number(shown);
   }
-  document.querySelector("#count").textContent = count + " projects";
+  document.querySelector("#count").textContent = count + (count === 1 ? " project" : " projects");
   document.querySelector("#empty").hidden = count !== 0;
 }
 for (const control of [search, category, maturity]) control.addEventListener("input", filter);

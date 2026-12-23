@@ -142,11 +142,8 @@ def check_catalog():
 POLICY_FIELDS={"repositories","bot_accounts","agent"}
 LIMITS={"max_prs_per_run","max_attempts_per_pr","max_turns","agent_timeout_minutes","max_changed_files","max_changed_lines"}
 
-# Maintained although it is the portfolio site itself, so it has no catalogue entry.
-UNLISTED={"dipjyotimetia.github.io"}
-
 def check_policy(policy, catalogued):
-    if set(policy)!=POLICY_FIELDS or not set(policy["repositories"])<=catalogued|UNLISTED:
+    if set(policy)!=POLICY_FIELDS or not set(policy["repositories"])<=catalogued:
         raise ValueError("Maintenance allowlist must contain only catalogued repositories")
     agent=policy["agent"]
     if set(agent)!={"providers","limits","verify"}:

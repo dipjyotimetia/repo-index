@@ -1,6 +1,6 @@
 # Repository index
 - Edit catalog/projects.yaml for editorial metadata; it is JSON syntax (valid YAML 1.2) so generation has no runtime dependencies.
-- Public owned non-forks only. Exclude infrastructure and never discover private repos.
+- List only the repositories the owner chose, and only public, owned non-forks. Never add one on your own, and never add a private repository: everything here, Actions logs included, is public.
 - Run `python scripts/validate.py`, `python scripts/generate.py`, `python -m unittest discover -s tests`, `node tests/filter.test.cjs`.
 - Run `python scripts/discover.py` only to update public metadata. Never hand-edit generated outputs.
 - Agents run on subscription credentials only, through `scripts/agent.py`. Never pass them a GitHub token or a metered API key.

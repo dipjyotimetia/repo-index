@@ -1,5 +1,5 @@
 name: Agent catalogue curation
-# Drafts entries for unreviewed or newly discovered repositories and opens one PR for review.
+# Redrafts catalogue entries that are unreviewed or requested, and opens one PR for review.
 on:
   workflow_dispatch:
     inputs:

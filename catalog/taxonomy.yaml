@@ -1,10 +1,6 @@
 {
-  "agents": "AI & agent infrastructure",
-  "api": "API & MCP tooling",
+  "agents": "AI agents",
+  "api": "MCP tooling",
   "reliability": "Performance & reliability",
-  "distributed": "Distributed systems",
-  "productivity": "Developer productivity",
-  "testing": "Testing & verification",
-  "applications": "Applications",
-  "experiments": "Unreviewed experiments"
+  "distributed": "Distributed systems"
 }

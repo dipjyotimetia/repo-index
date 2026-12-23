@@ -1,29 +1,25 @@
 [
   {
-    "repo": "restura",
-    "category": "api",
-    "maturity": "active",
+    "repo": "nightporter",
+    "category": "agents",
+    "maturity": "experimental",
     "featured": true,
-    "summary": "Local-first multi-protocol API client with agent tools and optional owner-controlled storage sync.",
+    "summary": "Self-hosted personal agent that runs around the clock, with sandboxed commands and human approvals.",
     "technologies": [
       "TypeScript",
-      "Electron",
-      "Cloudflare Workers",
-      "HTTP",
-      "gRPC",
-      "GraphQL",
-      "Kafka",
-      "MQTT",
+      "Bun",
+      "SQLite",
+      "Docker",
       "MCP"
     ],
-    "docs": "https://docs.restura.dev/"
+    "docs": "https://dipjyotimetia.github.io/nightporter/"
   },
   {
     "repo": "agent-knowledge-factory",
     "category": "agents",
     "maturity": "research",
     "featured": true,
-    "summary": "Reviewed knowledge publication and approved context retrieval for agents; synthetic evaluation and replay.",
+    "summary": "Serves approved knowledge to coding and testing agents, and turns the gaps they report into reviewed fixes.",
     "technologies": [
       "Go",
       "PostgreSQL",
@@ -34,38 +30,67 @@
     "docs": "https://dipjyotimetia.github.io/agent-knowledge-factory/"
   },
   {
+    "repo": "deep-agent-action",
+    "category": "agents",
+    "maturity": "active",
+    "featured": false,
+    "summary": "GitHub Action that takes an issue or PR comment, plans and edits the code, runs your tools and opens a pull request.",
+    "technologies": [
+      "TypeScript",
+      "Bun",
+      "GitHub Actions",
+      "Deep Agents"
+    ],
+    "docs": "https://dipjyoti.dev/projects/deep-agent-action/"
+  },
+  {
+    "repo": "openapi-go-mcp",
+    "category": "api",
+    "maturity": "active",
+    "featured": false,
+    "summary": "Generates a Go MCP server from an OpenAPI 3.x or Swagger 2.0 specification.",
+    "technologies": [
+      "Go",
+      "OpenAPI",
+      "MCP"
+    ],
+    "docs": "https://dipjyoti.dev/projects/openapi-go-mcp/"
+  },
+  {
+    "repo": "kafka-avro-mcp",
+    "category": "api",
+    "maturity": "active",
+    "featured": false,
+    "summary": "Generates fixed-topic MCP producer tools in Go from Avro event contracts.",
+    "technologies": [
+      "Go",
+      "Kafka",
+      "Avro",
+      "MCP"
+    ],
+    "docs": null
+  },
+  {
     "repo": "typhon",
     "category": "reliability",
     "maturity": "experimental",
     "featured": true,
-    "summary": "Load testing for multi-step journeys with separate service and generator validity verdicts.",
+    "summary": "Load testing for multi-step journeys, with separate verdicts on the service and on the load generator.",
     "technologies": [
       "Go",
+      "HTTP",
       "gRPC",
-      "Kafka",
-      "OpenTelemetry"
+      "WebSocket",
+      "Kafka"
     ],
     "docs": "https://dipjyotimetia.github.io/typhon/"
-  },
-  {
-    "repo": "nightporter",
-    "category": "agents",
-    "maturity": "experimental",
-    "featured": true,
-    "summary": "Self-hosted persistent personal agent with sandboxing and human approvals.",
-    "technologies": [
-      "TypeScript",
-      "Bun",
-      "Docker"
-    ],
-    "docs": "https://dipjyotimetia.github.io/nightporter/"
   },
   {
     "repo": "distributed-systems",
     "category": "distributed",
     "maturity": "research",
     "featured": true,
-    "summary": "Synthetic banking system for studying event flows, distributed failures and recovery.",
+    "summary": "Synthetic multi-language banking system for studying event flows, distributed failures and recovery.",
     "technologies": [
       "Kafka",
       "Temporal",
@@ -77,344 +102,16 @@
     "docs": "https://dipjyotimetia.github.io/distributed-systems/"
   },
   {
-    "repo": "deep-agent-action",
-    "category": "agents",
-    "maturity": "active",
-    "featured": false,
-    "summary": "Coding agent GitHub Action that plans, edits, tests and opens pull requests.",
-    "technologies": [
-      "TypeScript",
-      "GitHub Actions",
-      "Deep Agents"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "personal-agent-os",
-    "category": "agents",
-    "maturity": "specification",
-    "featured": false,
-    "summary": "Documentation-first specification for a self-hosted personal assistant; no application implementation.",
-    "technologies": [
-      "Architecture specifications"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "adk-incident-investigator",
-    "category": "reliability",
-    "maturity": "research",
-    "featured": false,
-    "summary": "Synthetic checkout and payments incident investigator with deterministic control over state changes.",
-    "technologies": [
-      "Go",
-      "ADK",
-      "Kafka",
-      "OpenTelemetry"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "openapi-go-mcp",
-    "category": "api",
-    "maturity": "active",
-    "featured": false,
-    "summary": "Generate Go MCP tools from OpenAPI and Swagger contracts.",
-    "technologies": [
-      "Go",
-      "OpenAPI",
-      "MCP"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "kafka-avro-mcp",
-    "category": "api",
-    "maturity": "active",
-    "featured": false,
-    "summary": "Generate fixed-topic MCP producer tools from Avro event contracts and overlays.",
-    "technologies": [
-      "Go",
-      "Kafka",
-      "Avro",
-      "MCP"
-    ],
-    "docs": null
-  },
-  {
     "repo": "pubsub-emulator",
     "category": "distributed",
     "maturity": "maintained",
     "featured": false,
-    "summary": "Local Google Cloud Pub/Sub emulator for event-driven development.",
+    "summary": "Local Google Cloud Pub/Sub emulator with a web dashboard; needs no cloud credentials.",
     "technologies": [
       "Go",
       "Pub/Sub",
       "Docker"
     ],
-    "docs": null
-  },
-  {
-    "repo": "EventShark",
-    "category": "distributed",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "Serverless Kafka event publisher for testing consumer applications independently.",
-    "technologies": [
-      "Go",
-      "Kafka",
-      "AWS Lambda"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "KafkaWorld",
-    "category": "distributed",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "Kafka learning examples and notes on topics, partitions and offsets.",
-    "technologies": [
-      "Java",
-      "Kafka"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "gRPC",
-    "category": "distributed",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "Introductory gRPC examples.",
-    "technologies": [
-      "Go",
-      "gRPC"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "gRPC-buf",
-    "category": "distributed",
-    "maturity": "experimental",
-    "featured": false,
-    "summary": "Connect-based REST and gRPC service with PostgreSQL persistence.",
-    "technologies": [
-      "Go",
-      "Connect",
-      "PostgreSQL",
-      "Buf"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "GoGinApi",
-    "category": "distributed",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "Go Gin API example with mock generation and local container deployment.",
-    "technologies": [
-      "Go",
-      "Gin",
-      "Docker",
-      "Kubernetes"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "gotest-report",
-    "category": "reliability",
-    "maturity": "active",
-    "featured": false,
-    "summary": "Markdown test reporting from Go test JSON output.",
-    "technologies": [
-      "Go",
-      "GitHub Actions"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "replow",
-    "category": "reliability",
-    "maturity": "specification",
-    "featured": false,
-    "summary": "Proposed behaviour capture, simulation and verification platform; pre-implementation.",
-    "technologies": [
-      "Architecture specifications"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "devstrap",
-    "category": "productivity",
-    "maturity": "experimental",
-    "featured": false,
-    "summary": "Declarative macOS workstation configuration with reviewable plans.",
-    "technologies": [
-      "Go",
-      "TOML",
-      "macOS"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "PostMortem",
-    "category": "testing",
-    "maturity": "active",
-    "featured": false,
-    "summary": "Convert Postman collections into Bun-native API tests.",
-    "technologies": [
-      "TypeScript",
-      "Bun",
-      "Postman"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "JARVIS",
-    "category": "agents",
-    "maturity": "experimental",
-    "featured": false,
-    "summary": "AI-powered CLI for API test scenarios, data generation and failure analysis.",
-    "technologies": [
-      "Go",
-      "OpenAPI",
-      "LLM"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "friday",
-    "category": "agents",
-    "maturity": "experimental",
-    "featured": false,
-    "summary": "AI test agent for generating tests from issue context and executing APIs.",
-    "technologies": [
-      "Python",
-      "LangChain",
-      "React",
-      "FastAPI"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "HybridTestFramework",
-    "category": "testing",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "End-to-end framework spanning web, API, events and security testing.",
-    "technologies": [
-      "Java",
-      "Selenium",
-      "Appium",
-      "Kafka",
-      "gRPC"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "MobileTestFramework",
-    "category": "testing",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "Mobile, API and database integration testing framework.",
-    "technologies": [
-      "Java",
-      "Appium",
-      "REST Assured"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "PlaywrightTestFramework",
-    "category": "testing",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "End-to-end web and API test framework.",
-    "technologies": [
-      "TypeScript",
-      "Playwright"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "CypressTestFramework",
-    "category": "testing",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "Cypress test automation framework.",
-    "technologies": [
-      "TypeScript",
-      "Cypress"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "ApiTestAutomation",
-    "category": "testing",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "JavaScript web service testing framework.",
-    "technologies": [
-      "TypeScript",
-      "Node.js",
-      "Docker"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "WebdriverIO",
-    "category": "testing",
-    "maturity": "earlier",
-    "featured": false,
-    "summary": "WebdriverIO sample with page objects, Mocha and Chai.",
-    "technologies": [
-      "JavaScript",
-      "WebdriverIO",
-      "Mocha"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "EdgeStat",
-    "category": "applications",
-    "maturity": "experimental",
-    "featured": false,
-    "summary": "Self-hosted edge analytics project.",
-    "technologies": [
-      "TypeScript",
-      "Cloudflare"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "SafeFlow",
-    "category": "applications",
-    "maturity": "experimental",
-    "featured": false,
-    "summary": "Personal finance application with a local-control design.",
-    "technologies": [
-      "TypeScript",
-      "Next.js"
-    ],
-    "docs": "https://dipjyotimetia.github.io/SafeFlow/"
-  },
-  {
-    "repo": "go-crypto",
-    "category": "experiments",
-    "maturity": "unreviewed",
-    "featured": false,
-    "summary": "Purpose not yet verified; listed for completeness.",
-    "technologies": [
-      "Go"
-    ],
-    "docs": null
-  },
-  {
-    "repo": "playwright",
-    "category": "experiments",
-    "maturity": "unreviewed",
-    "featured": false,
-    "summary": "Purpose not yet verified; listed for completeness.",
-    "technologies": [],
     "docs": null
   }
 ]

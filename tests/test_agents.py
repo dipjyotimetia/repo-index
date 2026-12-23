@@ -15,7 +15,6 @@ import common
 import curate
 import patch_policy
 import repair
-from discover import collect
 from maintenance import classify
 
 LIMITS = common.load("catalog/maintenance.yaml")["agent"]["limits"]
@@ -345,10 +344,10 @@ class CurateTests(unittest.TestCase):
 
     def test_candidates(self):
         projects = [{"repo": "a", "maturity": "active"}, {"repo": "b", "maturity": "unreviewed"}]
-        self.assertEqual(["b", "c"], curate.candidates(projects, {"unreviewed": ["c"]}))
-        self.assertEqual(["a"], curate.candidates(projects, {"unreviewed": []}, ["a"]))
+        self.assertEqual(["b"], curate.candidates(projects))
+        self.assertEqual(["a"], curate.candidates(projects, ["a"]))
         with self.assertRaises(ValueError):
-            curate.candidates(projects, {"unreviewed": []}, ["private"])
+            curate.candidates(projects, ["private"])
 
 class RobustnessTests(unittest.TestCase):
     def failing(self, code, **headers):
@@ -377,11 +376,6 @@ class RobustnessTests(unittest.TestCase):
              patch("urllib.request.urlopen", return_value=io.BytesIO(b"x" * 50 + b"tail")) as fetch:
             self.assertEqual("xtail", common.download_log("p", 5))
         self.assertEqual("https://storage.example/log", fetch.call_args.args[0])
-
-    def test_rename_is_named(self):
-        moved = {"name": "new", "owner": {"login": common.OWNER}, "private": False, "visibility": "public", "fork": False, "id": 9}
-        with patch("discover.project_index", return_value={"old": {}}), self.assertRaisesRegex(ValueError, "old .renamed to new."):
-            collect([moved], lambda name: None, {"old": {"repo_id": "9"}})
 
     def test_commit_without_legacy_statuses_is_not_pending(self):
         check = {"id": 1, "name": "CI", "head_sha": "a", "status": "completed", "conclusion": "success"}
