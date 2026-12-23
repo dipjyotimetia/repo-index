@@ -1,0 +1,11 @@
+{
+  "repositories": [
+    "agent-knowledge-factory",
+    "typhon",
+    "distributed-systems"
+  ],
+  "bot_accounts": [
+    "dependabot[bot]",
+    "renovate[bot]"
+  ]
+}

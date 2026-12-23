@@ -1,0 +1,9 @@
+# Maintenance
+The weekly refresh uses the public user repository endpoint, filters owned public non-forks, and queries stable GitHub releases. API errors fail the run without rewriting the snapshot. New repositories appear as candidates, not automatically curated projects. A missing previously public repo blocks publication until a human reviews whether it was renamed, deleted, or made private; remove from the catalogue and generated output in a reviewed change.
+ 
+The maintenance workflow reads only explicitly allowed repositories and checks open same-repo bot PRs against their exact head SHA. It reports observed failures, pending/unknown and no observed failure, never declares a run healthy. Reports do not contain CI logs, PR text, or secret values. Cross-repo write automation is deliberately absent.
+ 
+## Future pilot (not enabled)
+One low-risk repo, short-lived per-repository installation credentials, exact head binding, separate untrusted build and write phases, bounded cost/time/attempts, dependency-only patch, reviewer and tests, fresh-head compare before opening a PR. No auto-merge, no broad token, no test weakening. Obtain operator approval for the pilot and select a budget before configuring any model credentials.
+
+Bootstrap metadata was collected from the public repository list. Per-repository release checks were rate-limited, so the initial snapshot explicitly marks releases unknown. A successful authenticated refresh will resolve them. Set Pages source to GitHub Actions and allow Actions to create pull requests in repository settings; if the owner's policy disallows this, refresh fails visibly and can be run manually to prepare a reviewed diff. PRs created with the default Actions token may not trigger other workflows; refresh itself runs validation and tests before proposing changes.

@@ -1,0 +1,398 @@
+{
+  "repositories": {
+    "ApiTestAutomation": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "173223469",
+      "topics": [
+        "api",
+        "docker",
+        "mock",
+        "nodejs"
+      ]
+    },
+    "CypressTestFramework": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "164422222",
+      "topics": [
+        "cypress",
+        "cypress-io",
+        "cypress-tests",
+        "test-automation",
+        "testing"
+      ]
+    },
+    "EdgeStat": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "1202548319",
+      "topics": []
+    },
+    "EventShark": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "643960102",
+      "topics": [
+        "k6",
+        "kafka",
+        "kafka-go",
+        "kafka-producer",
+        "redpanda",
+        "redpanda-console"
+      ]
+    },
+    "GoGinApi": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "270259290",
+      "topics": []
+    },
+    "HybridTestFramework": {
+      "archived": false,
+      "language": "Java",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "165759464",
+      "topics": [
+        "allure-report",
+        "appium",
+        "appium-testng",
+        "automation-framework",
+        "aws",
+        "browserstack",
+        "cloudevents",
+        "docker-container",
+        "graphql",
+        "grpc-java",
+        "java17",
+        "kafka",
+        "mobiletesting",
+        "owasp",
+        "playwright-java",
+        "selenium",
+        "selenium-java",
+        "selenium-webdriver",
+        "testcontainers",
+        "testing"
+      ]
+    },
+    "JARVIS": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "753084955",
+      "topics": [
+        "artifical-intelligense",
+        "gemini",
+        "gemini-ai",
+        "gemini-pro",
+        "generative-ai",
+        "golang",
+        "google",
+        "llm",
+        "testautomation",
+        "testing"
+      ]
+    },
+    "KafkaWorld": {
+      "archived": false,
+      "language": "Java",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "354172241",
+      "topics": []
+    },
+    "MobileTestFramework": {
+      "archived": false,
+      "language": "Java",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "147518041",
+      "topics": [
+        "allure",
+        "android",
+        "appium",
+        "appium-android",
+        "appium-automation",
+        "appium-framework",
+        "appium-ios",
+        "database",
+        "gradle",
+        "ios",
+        "java17",
+        "mobile-app",
+        "mobile-testing",
+        "restassured",
+        "restassured-framework",
+        "test-automation"
+      ]
+    },
+    "PlaywrightTestFramework": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "158057740",
+      "topics": [
+        "apitesting",
+        "automation-framework",
+        "automation-testing",
+        "e2e",
+        "playwright-javascript",
+        "testing",
+        "typescript"
+      ]
+    },
+    "PostMortem": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "951226645",
+      "topics": []
+    },
+    "SafeFlow": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "1106991557",
+      "topics": []
+    },
+    "WebdriverIO": {
+      "archived": false,
+      "language": "JavaScript",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "260368992",
+      "topics": []
+    },
+    "adk-incident-investigator": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "Apache-2.0",
+      "release_status": "unknown",
+      "repo_id": "1494570553",
+      "topics": []
+    },
+    "agent-knowledge-factory": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "Apache-2.0",
+      "release_status": "unknown",
+      "repo_id": "1468252016",
+      "topics": []
+    },
+    "deep-agent-action": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "1263896562",
+      "topics": []
+    },
+    "devstrap": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "Apache-2.0",
+      "release_status": "unknown",
+      "repo_id": "1327877541",
+      "topics": []
+    },
+    "distributed-systems": {
+      "archived": false,
+      "language": "Python",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "1463920112",
+      "topics": []
+    },
+    "friday": {
+      "archived": false,
+      "language": "Python",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "911051782",
+      "topics": [
+        "genai",
+        "generative-ai",
+        "largelanguagemodel",
+        "llm",
+        "python",
+        "testcase-generator",
+        "testing-tool"
+      ]
+    },
+    "gRPC": {
+      "archived": false,
+      "language": "HTML",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "279598645",
+      "topics": []
+    },
+    "gRPC-buf": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "591915178",
+      "topics": []
+    },
+    "go-crypto": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "443101631",
+      "topics": []
+    },
+    "gotest-report": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "921435783",
+      "topics": []
+    },
+    "kafka-avro-mcp": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "1353513804",
+      "topics": []
+    },
+    "nightporter": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "1457671285",
+      "topics": []
+    },
+    "openapi-go-mcp": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "Apache-2.0",
+      "release_status": "unknown",
+      "repo_id": "1240571896",
+      "topics": [
+        "golang",
+        "mcp",
+        "mcp-server",
+        "mcp-tools",
+        "openapi3"
+      ]
+    },
+    "personal-agent-os": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "NOASSERTION",
+      "release_status": "unknown",
+      "repo_id": "1476436780",
+      "topics": []
+    },
+    "playwright": {
+      "archived": false,
+      "language": null,
+      "latest_release": null,
+      "license": null,
+      "release_status": "unknown",
+      "repo_id": "603072335",
+      "topics": []
+    },
+    "pubsub-emulator": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "602926257",
+      "topics": [
+        "pubsub",
+        "pubsub-emulator"
+      ]
+    },
+    "replow": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "Apache-2.0",
+      "release_status": "unknown",
+      "repo_id": "1467464182",
+      "topics": []
+    },
+    "restura": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": null,
+      "license": "MIT",
+      "release_status": "unknown",
+      "repo_id": "1097577818",
+      "topics": [
+        "agent-orchestration",
+        "agentic",
+        "agentic-ai",
+        "agentic-workflow",
+        "agents",
+        "api-client",
+        "genai",
+        "generative-ai",
+        "grpc",
+        "http-client",
+        "kafka",
+        "mcp-client"
+      ]
+    },
+    "typhon": {
+      "archived": false,
+      "language": "Go",
+      "latest_release": null,
+      "license": "Apache-2.0",
+      "release_status": "unknown",
+      "repo_id": "1491049824",
+      "topics": []
+    }
+  },
+  "unreviewed": []
+}

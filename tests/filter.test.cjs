@@ -1,0 +1,12 @@
+const fs=require('node:fs'), vm=require('node:vm'), assert=require('node:assert/strict');
+const rows=JSON.parse(fs.readFileSync('docs/catalog.json')).projects;
+const cards=rows.map(x=>({dataset:{category:x.category,maturity:x.maturity,search:[x.repo,x.summary,...x.technologies].join(' ').toLowerCase()},hidden:false}));
+const controls=Object.fromEntries(['search','category','maturity','count','empty'].map(k=>['#'+k,{value:'',addEventListener(_,fn){this.change=fn}}]));
+vm.runInNewContext(fs.readFileSync('docs/filter.js','utf8'),{document:{querySelectorAll:()=>cards,querySelector:k=>controls[k]}});
+const set=(k,v)=>{controls['#'+k].value=v;controls['#'+k].change()};
+set('search','typhon');assert.equal(cards.filter(x=>!x.hidden).length,1);
+set('search','nonsense');assert.equal(controls['#empty'].hidden,false);
+set('search','');set('category','agents');assert.equal(cards.filter(x=>!x.hidden).length,rows.filter(x=>x.category==='agents').length);
+set('maturity','specification');assert.equal(cards.filter(x=>!x.hidden).length,rows.filter(x=>x.category==='agents'&&x.maturity==='specification').length);
+set('maturity','');set('category','');assert.equal(cards.filter(x=>!x.hidden).length,rows.length);
+console.log('Filter JavaScript behavior passed');
