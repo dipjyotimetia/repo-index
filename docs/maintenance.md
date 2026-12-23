@@ -26,7 +26,7 @@ Everything except the agent steps is plain Python with no dependencies. Agents a
 
 ## Dependency updates with Renovate
 
-Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate) and choose *Only select repositories*. Its PRs come from `renovate[bot]`, which `catalog/maintenance.yaml` already accepts. The app in step 4 above is separate: it lets this repository push fixes.
+Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate), choose *Only select repositories*, and select the ones listed in `catalog/maintenance.yaml`. Any other repository the app can see gets a "Configure Renovate" pull request. Its PRs come from `renovate[bot]`, which `catalog/maintenance.yaml` already accepts. The app in step 4 above is separate: it lets this repository push fixes.
 
 [`default.json`](../default.json) is a shared preset: weekly, five-day cooldown, one PR per ecosystem for minor and patch updates, separate majors, no automerge. To move another repository to it, delete `.github/dependabot.yml` and add `renovate.json`, carrying over any ignore rules:
 
@@ -62,6 +62,7 @@ Limits, provider order and per-module `verify` commands live in `catalog/mainten
 | --- | --- |
 | Go | build, vet, test |
 | npm | `npm ci`, build, test |
+| Bun | frozen install, then the typecheck, build and test scripts that exist |
 | uv | `uv sync --frozen`, pytest |
 | Gradle | compile main and test code |
 

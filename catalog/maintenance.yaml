@@ -1,8 +1,14 @@
 {
   "repositories": [
-    "agent-knowledge-factory",
+    "nightporter",
+    "dipjyotimetia.github.io",
+    "deep-agent-action",
+    "kafka-avro-mcp",
     "typhon",
-    "distributed-systems"
+    "distributed-systems",
+    "agent-knowledge-factory",
+    "pubsub-emulator",
+    "openapi-go-mcp"
   ],
   "bot_accounts": [
     "dependabot[bot]",

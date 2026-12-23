@@ -6,6 +6,10 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from common import OWNER
 
+def bun_script(name):
+    # Without the check, a missing script falls through to a program on PATH such as /usr/bin/test.
+    return f"if jq -e '.scripts.{name}' package.json >/dev/null; then bun run {name}; fi"
+
 # Built-in recipe per ecosystem. `normalize` refreshes lockfiles; `verify` proves the build.
 PROFILES = {
     "go": {"manifest": "go.mod", "files": {"go.mod", "go.sum"},
@@ -15,18 +19,24 @@ PROFILES = {
             "verify": ["npm ci --no-audit --no-fund", "npm run build --if-present", "npm test --if-present"]},
     "uv": {"manifest": "uv.lock", "files": {"pyproject.toml", "uv.lock"},
            "normalize": ["uv lock"], "verify": ["uv sync --frozen", "uv run --frozen python -m pytest"]},
+    "bun": {"manifest": "bun.lock", "files": {"package.json", "bun.lock"},
+            "normalize": ["bun install --lockfile-only --ignore-scripts"],
+            "verify": ["bun install --frozen-lockfile", bun_script("typecheck"), bun_script("build"), bun_script("test")]},
     # Compile only: service integration tests stay in the target repository's own CI.
     "gradle": {"manifest": "gradlew", "files": {"build.gradle.kts", "build.gradle", "libs.versions.toml", "gradle.properties", "settings.gradle.kts"},
                "normalize": [], "verify": ["./gradlew --no-daemon testClasses"]},
 }
 MANIFESTS = {"go.mod", "package.json", "pyproject.toml", "build.gradle.kts", "build.gradle", "libs.versions.toml", "gradle.properties"}
-GENERATED = {"go.sum", "package-lock.json", "uv.lock"}
+GENERATED = {"go.sum", "package-lock.json", "bun.lock", "uv.lock"}
 # Changing these could alter CI, agent instructions, ownership or package sources.
 DENIED = (".github/*", ".git*", "*/.git*", ".claude/*", "*/.claude/*", ".codex/*", "*/.codex/*", ".agents/*", ".cursor/*",
           "CLAUDE.md", "*/CLAUDE.md", "AGENTS.md", "*/AGENTS.md", "REVIEW.md", "CODEOWNERS", "*/CODEOWNERS",
-          ".npmrc", "*/.npmrc", ".env*", "*/.env*", "gradle/wrapper/*", "*/gradle/wrapper/*", ".gitlab-ci.yml", ".circleci/*")
+          ".npmrc", "*/.npmrc", "bunfig.toml", "*/bunfig.toml", ".env*", "*/.env*", "gradle/wrapper/*", "*/gradle/wrapper/*", ".gitlab-ci.yml", ".circleci/*")
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec|e2e)/|_test\.go$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test_[^/]*\.py$|(Test|Tests|IT)\.(java|kt)$")
 SKIP_MARKER = re.compile(r"\bt\.Skip(f|Now)?\(|\b(it|test|describe)\.(skip|todo|only)\b|\bx(it|describe)\(|@(Disabled|Ignore)\b|pytest\.(mark\.)?(skip|xfail)|unittest\.skip|//nolint|eslint-disable|@ts-(ignore|nocheck|expect-error)|noqa")
+
+JS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
+SOURCES = {"go": (".go",), "npm": JS, "bun": JS, "uv": (".py",)}
 
 class PolicyViolation(ValueError):
     """The patch breaks a rule; the message is safe to publish."""
@@ -135,7 +145,7 @@ def modules(src, paths):
                 continue
             for parent in PurePosixPath(path).parents:
                 if (Path(src) / parent / profile["manifest"]).is_file():
-                    if name == "gradle" or PurePosixPath(path).name in profile["files"] or path.endswith({"go": (".go",), "npm": (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"), "uv": (".py",)}[name]):
+                    if name == "gradle" or PurePosixPath(path).name in profile["files"] or path.endswith(SOURCES[name]):
                         found.add((name, str(parent)))
                     break
     return sorted(found)

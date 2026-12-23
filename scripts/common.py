@@ -142,8 +142,11 @@ def check_catalog():
 POLICY_FIELDS={"repositories","bot_accounts","agent"}
 LIMITS={"max_prs_per_run","max_attempts_per_pr","max_turns","agent_timeout_minutes","max_changed_files","max_changed_lines"}
 
+# Maintained although it is the portfolio site itself, so it has no catalogue entry.
+UNLISTED={"dipjyotimetia.github.io"}
+
 def check_policy(policy, catalogued):
-    if set(policy)!=POLICY_FIELDS or not set(policy["repositories"])<=catalogued:
+    if set(policy)!=POLICY_FIELDS or not set(policy["repositories"])<=catalogued|UNLISTED:
         raise ValueError("Maintenance allowlist must contain only catalogued repositories")
     agent=policy["agent"]
     if set(agent)!={"providers","limits","verify"}:
@@ -155,7 +158,7 @@ def check_policy(policy, catalogued):
     if not set(agent["verify"])<=set(policy["repositories"]):
         raise ValueError("Verify overrides must name allowlisted repositories")
     for overrides in agent["verify"].values():
-        if any(not re.fullmatch(r"(go|npm|uv|gradle):[\w./-]+",key) for key in overrides):
+        if any(not re.fullmatch(r"(go|npm|bun|uv|gradle):[\w./-]+",key) for key in overrides):
             raise ValueError("Verify override keys must be profile:directory")
         if any(not cmds or any(not isinstance(c,str) or not c.strip() for c in cmds) for cmds in overrides.values()):
             raise ValueError("Verify overrides must be non-empty command lists")

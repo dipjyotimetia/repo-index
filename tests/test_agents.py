@@ -272,6 +272,15 @@ class PipelineTests(Sandbox):
         self.assertEqual(["go build ./...", "go vet ./..."], repair.commands("agent-knowledge-factory", "go", ".", "verify"))
         self.assertEqual(patch_policy.PROFILES["go"]["verify"], repair.commands("agent-knowledge-factory", "go", "site", "verify"))
 
+    def test_bun_project_uses_bun_not_npm(self):
+        root = self.tmp / "bun"
+        (root / "packages/cli").mkdir(parents=True)
+        (root / "bun.lock").touch()
+        self.assertEqual([("bun", ".")], patch_policy.modules(root, ["package.json", "packages/cli/package.json", "src/a.ts"]))
+        self.assertTrue(patch_policy.denied("bunfig.toml"))
+        (root / "package.json").write_text('{"scripts": {}}')
+        self.assertEqual(0, subprocess.run(["bash", "-c", patch_policy.bun_script("test")], cwd=root).returncode)
+
     def test_lockfile_only_repair(self):
         self.script(claude=[{"answer": {**FIXED, "outcome": "refresh-lockfiles"}}])
         result, diff = self.propose()
