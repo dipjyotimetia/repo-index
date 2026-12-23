@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 maintenance-report.json
+node_modules/
+proposals.json
+repair-output/

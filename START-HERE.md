@@ -7,4 +7,4 @@
 6. Dispatch Read-only maintenance audit to inspect artifact results; verify cross-repo reads work in the runner. Unknowns and permission failures must not be interpreted as passes.
 7. Add the catalogue link to the GitHub profile and portfolio in separate reviewed changes.
  
-Agent repair is not enabled. See docs/maintenance.md for the future pilot.
+Agent repair and curation are off until you add a subscription secret. See [docs/maintenance.md](docs/maintenance.md#set-up-the-agents).

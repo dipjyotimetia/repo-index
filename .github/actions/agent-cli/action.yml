@@ -1,0 +1,19 @@
+name: Set up agent CLIs
+description: Install the pinned Claude Code and Codex CLIs without credentials in scope
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.13'
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+    - shell: bash
+      run: npm ci --prefix tools --no-audit --no-fund
+    - name: Allow the Codex sandbox to create user namespaces
+      shell: bash
+      run: |
+        if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+        fi

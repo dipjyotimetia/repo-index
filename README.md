@@ -4,17 +4,19 @@ A curated index of Dipjyoti Metia's public engineering projects. Independent res
 
 [Search the catalogue](https://dipjyotimetia.github.io/repo-index/) · [Portfolio](https://dipjyoti.dev/projects/) · [Machine-readable catalogue](docs/catalog.json)
 
+🤖 marks repositories on the [agent dependency-repair allowlist](docs/maintenance.md).
+
 ## Featured projects
 
-- [agent-knowledge-factory](https://github.com/dipjyotimetia/agent-knowledge-factory) — Reviewed knowledge publication and approved context retrieval for agents; synthetic evaluation and replay. **research** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/agent-knowledge-factory/). Technologies: Go, PostgreSQL, pgvector, Temporal, MCP.
-- [distributed-systems](https://github.com/dipjyotimetia/distributed-systems) — Synthetic banking system for studying event flows, distributed failures and recovery. **research** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/distributed-systems/). Technologies: Kafka, Temporal, PostgreSQL, Kubernetes, OpenTelemetry, gRPC.
+- [agent-knowledge-factory](https://github.com/dipjyotimetia/agent-knowledge-factory) — Reviewed knowledge publication and approved context retrieval for agents; synthetic evaluation and replay. **research** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/agent-knowledge-factory/). Technologies: Go, PostgreSQL, pgvector, Temporal, MCP.
+- [distributed-systems](https://github.com/dipjyotimetia/distributed-systems) — Synthetic banking system for studying event flows, distributed failures and recovery. **research** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/distributed-systems/). Technologies: Kafka, Temporal, PostgreSQL, Kubernetes, OpenTelemetry, gRPC.
 - [nightporter](https://github.com/dipjyotimetia/nightporter) — Self-hosted persistent personal agent with sandboxing and human approvals. **experimental** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/nightporter/). Technologies: TypeScript, Bun, Docker.
 - [restura](https://github.com/dipjyotimetia/restura) — Local-first multi-protocol API client with agent tools and optional owner-controlled storage sync. **active** · Stable release not checked · [Docs](https://docs.restura.dev/). Technologies: TypeScript, Electron, Cloudflare Workers, HTTP, gRPC, GraphQL, Kafka, MQTT, MCP.
-- [typhon](https://github.com/dipjyotimetia/typhon) — Load testing for multi-step journeys with separate service and generator validity verdicts. **experimental** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/typhon/). Technologies: Go, gRPC, Kafka, OpenTelemetry.
+- [typhon](https://github.com/dipjyotimetia/typhon) — Load testing for multi-step journeys with separate service and generator validity verdicts. **experimental** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/typhon/). Technologies: Go, gRPC, Kafka, OpenTelemetry.
 
 ## AI & agent infrastructure
 
-- [agent-knowledge-factory](https://github.com/dipjyotimetia/agent-knowledge-factory) — Reviewed knowledge publication and approved context retrieval for agents; synthetic evaluation and replay. **research** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/agent-knowledge-factory/). Technologies: Go, PostgreSQL, pgvector, Temporal, MCP.
+- [agent-knowledge-factory](https://github.com/dipjyotimetia/agent-knowledge-factory) — Reviewed knowledge publication and approved context retrieval for agents; synthetic evaluation and replay. **research** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/agent-knowledge-factory/). Technologies: Go, PostgreSQL, pgvector, Temporal, MCP.
 - [nightporter](https://github.com/dipjyotimetia/nightporter) — Self-hosted persistent personal agent with sandboxing and human approvals. **experimental** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/nightporter/). Technologies: TypeScript, Bun, Docker.
 - [deep-agent-action](https://github.com/dipjyotimetia/deep-agent-action) — Coding agent GitHub Action that plans, edits, tests and opens pull requests. **active** · Stable release not checked. Technologies: TypeScript, GitHub Actions, Deep Agents.
 - [friday](https://github.com/dipjyotimetia/friday) — AI test agent for generating tests from issue context and executing APIs. **experimental** · Stable release not checked. Technologies: Python, LangChain, React, FastAPI.
@@ -29,14 +31,14 @@ A curated index of Dipjyoti Metia's public engineering projects. Independent res
 
 ## Performance & reliability
 
-- [typhon](https://github.com/dipjyotimetia/typhon) — Load testing for multi-step journeys with separate service and generator validity verdicts. **experimental** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/typhon/). Technologies: Go, gRPC, Kafka, OpenTelemetry.
+- [typhon](https://github.com/dipjyotimetia/typhon) — Load testing for multi-step journeys with separate service and generator validity verdicts. **experimental** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/typhon/). Technologies: Go, gRPC, Kafka, OpenTelemetry.
 - [adk-incident-investigator](https://github.com/dipjyotimetia/adk-incident-investigator) — Synthetic checkout and payments incident investigator with deterministic control over state changes. **research** · Stable release not checked. Technologies: Go, ADK, Kafka, OpenTelemetry.
 - [gotest-report](https://github.com/dipjyotimetia/gotest-report) — Markdown test reporting from Go test JSON output. **active** · Stable release not checked. Technologies: Go, GitHub Actions.
 - [replow](https://github.com/dipjyotimetia/replow) — Proposed behaviour capture, simulation and verification platform; pre-implementation. **specification** · Stable release not checked. Technologies: Architecture specifications.
 
 ## Distributed systems
 
-- [distributed-systems](https://github.com/dipjyotimetia/distributed-systems) — Synthetic banking system for studying event flows, distributed failures and recovery. **research** · Stable release not checked · [Docs](https://dipjyotimetia.github.io/distributed-systems/). Technologies: Kafka, Temporal, PostgreSQL, Kubernetes, OpenTelemetry, gRPC.
+- [distributed-systems](https://github.com/dipjyotimetia/distributed-systems) — Synthetic banking system for studying event flows, distributed failures and recovery. **research** · 🤖 · Stable release not checked · [Docs](https://dipjyotimetia.github.io/distributed-systems/). Technologies: Kafka, Temporal, PostgreSQL, Kubernetes, OpenTelemetry, gRPC.
 - [EventShark](https://github.com/dipjyotimetia/EventShark) — Serverless Kafka event publisher for testing consumer applications independently. **earlier** · Stable release not checked. Technologies: Go, Kafka, AWS Lambda.
 - [GoGinApi](https://github.com/dipjyotimetia/GoGinApi) — Go Gin API example with mock generation and local container deployment. **earlier** · Stable release not checked. Technologies: Go, Gin, Docker, Kubernetes.
 - [gRPC](https://github.com/dipjyotimetia/gRPC) — Introductory gRPC examples. **earlier** · Stable release not checked. Technologies: Go, gRPC.
@@ -71,5 +73,7 @@ A curated index of Dipjyoti Metia's public engineering projects. Independent res
 ## Maintenance
 
 Curated descriptions are reviewed in Git. The public metadata snapshot is refreshed weekly; a missing stable release does not mean a package is unavailable. Read-only maintenance reports are separate from release or quality claims.
+
+Claude Code or Codex, on subscription credentials, can draft catalogue entries and propose fixes for failing dependency pull requests in 🤖 repositories. Every result is checked by code, tested without credentials and merged only by a human.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [maintenance design](docs/maintenance.md).

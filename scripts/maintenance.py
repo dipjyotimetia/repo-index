@@ -2,23 +2,40 @@
 import json
 from common import OWNER, api, paginate, load, public_repo, check_catalog
 
+FAILED={"failure","timed_out","action_required","startup_failure"}
+
+def latest_checks(checks, sha):
+    """Keep the newest run of each check that belongs to this exact commit."""
+    latest={}
+    for c in sorted((c for c in checks if c.get("head_sha")==sha),key=lambda x:x.get("id",0)):
+        latest[(c.get("app",{}).get("id"),c.get("name"))]=c
+    return list(latest.values())
+
 def classify(repo, pr, checks, statuses):
     sha=pr["head"]["sha"]
-    relevant=[c for c in checks if c.get("head_sha")==sha]
-    latest={}
-    for c in sorted(relevant,key=lambda x:x.get("id",0)):
-        latest[(c.get("app",{}).get("id"),c.get("name"))]=c
-    checks=list(latest.values())
-    failed=any(c.get("conclusion") in {"failure","timed_out","action_required","startup_failure"} for c in checks)
+    checks=latest_checks(checks,sha)
+    failed=any(c.get("conclusion") in FAILED for c in checks)
     failed |= statuses.get("state") in {"failure","error"}
-    pending=any(c.get("status")!="completed" for c in checks) or statuses.get("state")=="pending"
+    # GitHub reports "pending" for a commit with no legacy statuses at all.
+    legacy_pending=statuses.get("state")=="pending" and statuses.get("total_count")!=0
+    pending=any(c.get("status")!="completed" for c in checks) or legacy_pending
     # A green subset cannot establish all required branch checks.
     state="failure-observed" if failed else "pending-or-unknown" if pending or not checks else "no-failure-observed"
-    return {"repo":repo,"pr":pr["number"],"head":sha,"state":state}
+    return {"repo":repo,"pr":pr["number"],"head":sha,"state":state,"settled":not pending}
 
-def main():
-    check_catalog()
-    policy=load("catalog/maintenance.yaml")
+def check_runs(path, sha):
+    # GitHub check-runs uses an envelope; paginate manually.
+    checks=[]
+    page=1
+    while True:
+        batch=api(path+f"/commits/{sha}/check-runs",{"per_page":100,"page":page})["check_runs"]
+        checks.extend(batch)
+        if len(batch)<100:
+            return checks
+        page+=1
+
+def observe(policy):
+    """Return (results, errors) for open same-repository bot PRs."""
     result=[]
     errors=[]
     for name in policy["repositories"]:
@@ -32,23 +49,23 @@ def main():
                 if pr.get("draft") or (pr.get("head",{}).get("repo") or {}).get("full_name")!=f"{OWNER}/{name}":
                     continue
                 sha=pr["head"]["sha"]
-                # GitHub check-runs uses an envelope; paginate manually.
-                checks=[]
-                page=1
-                while True:
-                    batch=api(path+f"/commits/{sha}/check-runs",{"per_page":100,"page":page})["check_runs"]
-                    checks.extend(batch)
-                    if len(batch)<100: break
-                    page+=1
+                checks=check_runs(path,sha)
                 statuses=api(path+f"/commits/{sha}/status")
                 # Re-read before reporting to prevent stale-head attribution.
                 live=api(path+f"/pulls/{pr['number']}")
                 if live["state"]!="open" or live["head"]["sha"]!=sha:
-                    result.append({"repo":name,"pr":pr["number"],"head":sha,"state":"stale"})
+                    result.append({"repo":name,"pr":pr["number"],"head":sha,"state":"stale","settled":False})
                 else:
-                    result.append(classify(name,pr,checks,statuses))
+                    row=classify(name,pr,checks,statuses)
+                    row["conflicted"]=live.get("mergeable_state")=="dirty"
+                    result.append(row)
         except (RuntimeError,ValueError,KeyError,OSError) as error:
             errors.append({"repo":name,"state":"unknown","reason":type(error).__name__})
+    return result,errors
+
+def main():
+    check_catalog()
+    result,errors=observe(load("catalog/maintenance.yaml"))
     print(json.dumps({"results":result,"errors":errors},indent=2))
     return 1 if errors else 0
 

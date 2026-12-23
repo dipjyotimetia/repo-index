@@ -1,9 +1,86 @@
 # Maintenance
-The weekly refresh uses the public user repository endpoint, filters owned public non-forks, and queries stable GitHub releases. API errors fail the run without rewriting the snapshot. New repositories appear as candidates, not automatically curated projects. A missing previously public repo blocks publication until a human reviews whether it was renamed, deleted, or made private; remove from the catalogue and generated output in a reviewed change.
- 
-The maintenance workflow reads only explicitly allowed repositories and checks open same-repo bot PRs against their exact head SHA. It reports observed failures, pending/unknown and no observed failure, never declares a run healthy. Reports do not contain CI logs, PR text, or secret values. Cross-repo write automation is deliberately absent.
- 
-## Future pilot (not enabled)
-One low-risk repo, short-lived per-repository installation credentials, exact head binding, separate untrusted build and write phases, bounded cost/time/attempts, dependency-only patch, reviewer and tests, fresh-head compare before opening a PR. No auto-merge, no broad token, no test weakening. Obtain operator approval for the pilot and select a budget before configuring any model credentials.
 
-Bootstrap metadata was collected from the public repository list. Per-repository release checks were rate-limited, so the initial snapshot explicitly marks releases unknown. A successful authenticated refresh will resolve them. Set Pages source to GitHub Actions and allow Actions to create pull requests in repository settings; if the owner's policy disallows this, refresh fails visibly and can be run manually to prepare a reviewed diff. PRs created with the default Actions token may not trigger other workflows; refresh itself runs validation and tests before proposing changes.
+| Workflow | Runs | Writes | Needs |
+| --- | --- | --- | --- |
+| Refresh public catalogue | weekly | PR in this repository | nothing |
+| Read-only maintenance audit | weekly | artifact only | nothing |
+| Agent catalogue curation | on demand; weekly if enabled | PR in this repository | subscription |
+| Agent dependency repair | on demand; daily if enabled | one commit and one comment on a bot PR | subscription, GitHub App |
+
+Everything except the agent steps is plain Python with no dependencies. Agents are used only where judgement is needed: describing an unfamiliar repository, diagnosing a failed update, and reviewing a proposed fix.
+
+## Set up the agents
+
+1. **Choose a subscription credential** and add it as a repository secret. You can add both: Claude is tried first, Codex is the fallback, and each reviews the other's fixes. Change the order in `catalog/maintenance.yaml`.
+
+   | Secret | Plan | Create it with |
+   | --- | --- | --- |
+   | `CLAUDE_CODE_OAUTH_TOKEN` | Claude Pro, Max, Team or Enterprise | `claude setup-token` (lasts one year) |
+   | `CODEX_ACCESS_TOKEN` | ChatGPT Business or Enterprise | ChatGPT admin console, Access tokens |
+
+   **ChatGPT Plus and Pro cannot run Codex here.** OpenAI [says not to use](https://learn.chatgpt.com/docs/auth/ci-cd-auth) a ChatGPT login (`auth.json`) in public repositories, and this one is public. Use the local command below instead. Metered API keys are never passed to an agent, so a run cannot create API charges.
+2. Run **Check agent credentials**.
+3. Run **Agent dependency repair** in `dry-run` mode. It runs the whole pipeline and writes the result to the job summary, without touching any pull request.
+4. **For live mode, create a GitHub App** with repository permissions Actions: read, Checks: read, Contents: write, Pull requests: write. Install it only on the repositories in `catalog/maintenance.yaml`. Set the variable `AGENT_APP_CLIENT_ID` and the secret `AGENT_APP_PRIVATE_KEY`. Dry runs work without it, but failure logs may be missing.
+5. **Turn on schedules** with repository variables: `AGENT_REPAIR_MODE` = `dry-run` or `live`, and `AGENT_CURATION` = `on`. Unset means off. `AGENT_CLAUDE_MODEL` and `AGENT_CODEX_MODEL` optionally pick a model.
+
+## How a repair works
+
+```mermaid
+flowchart LR
+  plan["plan<br/>public reads"] --> propose["propose<br/>subscription only"]
+  propose --> verify["verify<br/>no credentials"]
+  verify --> publish["publish<br/>write token, runs no project code"]
+  publish --> human["target CI + human merge"]
+```
+
+- **plan** picks open Dependabot or Renovate PRs in allowlisted repositories whose checks have finished and failed. It skips merge conflicts, PRs that change no supported manifest, and commits already attempted.
+- **propose** gives the agent the failure logs and a checkout it can edit. A second agent then reviews the patch, using the other provider when both are configured. A rejection or a high-risk rating stops the patch.
+- **verify** refreshes lockfiles, then builds and tests. It has no secrets because it executes the updated dependency.
+- **publish** checks the patch again and creates one signed commit that GitHub refuses if the branch has moved. It then comments with the root cause. If there is no safe fix, only the diagnosis is posted.
+
+Nothing is merged, approved or force-pushed. `scripts/patch_policy.py` discards any patch that touches CI, agent instructions or ownership files, changes executables, symlinks or binaries, deletes tests, adds a skip or lint-suppression marker, reverts the update, or exceeds the size limits.
+
+Limits, provider order and per-module `verify` commands live in `catalog/maintenance.yaml`. Defaults: 3 PRs per run, 2 attempts per PR, one agent at a time, 30 minutes per agent call. An override replaces the default commands for one module, for example `go:.` or `npm:frontend`; use it where tests need a database or cluster.
+
+| Ecosystem | Default checks |
+| --- | --- |
+| Go | build, vet, test |
+| npm | `npm ci`, build, test |
+| uv | `uv sync --frozen`, pytest |
+| Gradle | compile main and test code |
+
+## Run it locally
+
+This uses your own `claude` or `codex` login, including ChatGPT Plus and Pro, and never publishes:
+
+```bash
+GH_TOKEN=$(gh auth token) python scripts/repair.py local --repo typhon --pr 12
+```
+
+The patch and report are saved to `repair-output/`. Add `--verify` to also run the build and tests; that executes the PR's code on your machine.
+
+## Known limits
+
+- **A pushed fix runs the target's CI as the app, not as Dependabot**, so GitHub's reduced Dependabot permissions no longer apply. Keep secrets out of `pull_request` workflows in allowlisted repositories.
+- Dependabot and Renovate stop updating a PR once someone else has pushed to it. Close it or ask the bot to recreate it if the fix is unwanted.
+- Docker, GitHub Actions and Compose updates are not repaired.
+- Logs are read only from GitHub Actions. Other CI systems contribute their check name and annotations.
+- A usage limit fails the run visibly and does not count as an attempt.
+- Codex can run sandboxed, offline shell commands while it works; Claude gets file tools only. Output containing a credential is discarded before it is saved.
+
+## Curation
+
+The agent sees only a repository's public README, file list, languages and description. An entry is accepted only if its supporting quotes appear word for word in the README; technologies and documentation links absent from that evidence are dropped. Unclear repositories stay unreviewed. `featured` is never set by an agent. To re-review entries, run the workflow with their names, or locally:
+
+```bash
+REPO_INDEX_LOCAL_LOGIN=1 python scripts/curate.py propose --repos "go-crypto playwright"
+```
+
+## Public data
+
+The refresh uses the public repository endpoint, keeps owned public non-forks, and queries stable GitHub releases. Transient errors are retried; remaining errors fail the run without rewriting the snapshot. A missing repository blocks publication until a human decides whether it was renamed, deleted or made private; renames are recognised by repository id and named in the error.
+
+The audit reports observed failures, pending or unknown, and no observed failure. It never declares a repository healthy, and reports contain no logs, PR text or secrets.
+
+For the refresh and curation PRs, allow GitHub Actions to create pull requests in the repository settings. PRs opened with the default token do not trigger other workflows, so both workflows validate and test before opening one.

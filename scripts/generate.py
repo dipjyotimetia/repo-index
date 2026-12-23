@@ -8,22 +8,24 @@ def build():
     snapshot=load("catalog/snapshot.json")
     if set(snapshot["repositories"]) != {p["repo"] for p in projects}:
         raise ValueError("Snapshot and curated catalogue differ")
+    repairable=set(load("catalog/maintenance.yaml")["repositories"])
     rows=[]
     for p in projects:
         meta=snapshot["repositories"][p["repo"]]
         rows.append({**p,**meta,"maturity":"archived" if meta["archived"] else p["maturity"],
+                     "agent_maintenance":p["repo"] in repairable and not meta["archived"],
                      "url":f"https://github.com/{OWNER}/{p['repo']}"})
     rows.sort(key=lambda p:(not p["featured"],p["repo"].lower()))
-    lines=["# Open Source Engineering Lab","","A curated index of Dipjyoti Metia's public engineering projects. Independent research and synthetic demos are not production banking systems.","","[Search the catalogue](https://dipjyotimetia.github.io/repo-index/) · [Portfolio](https://dipjyoti.dev/projects/) · [Machine-readable catalogue](docs/catalog.json)","","## Featured projects",""]
+    lines=["# Open Source Engineering Lab","","A curated index of Dipjyoti Metia's public engineering projects. Independent research and synthetic demos are not production banking systems.","","[Search the catalogue](https://dipjyotimetia.github.io/repo-index/) · [Portfolio](https://dipjyoti.dev/projects/) · [Machine-readable catalogue](docs/catalog.json)","","🤖 marks repositories on the [agent dependency-repair allowlist](docs/maintenance.md).","","## Featured projects",""]
     def entry(p):
         docs=f" · [Docs]({p['docs']})" if p["docs"] else ""
         release=f" · Latest stable release: `{p['latest_release']}`" if p["latest_release"] else " · Stable release not checked" if p["release_status"]=="unknown" else " · No stable GitHub release recorded"
-        return f"- [{p['repo']}]({p['url']}) — {p['summary']} **{p['maturity']}**{release}{docs}. Technologies: {', '.join(p['technologies']) or 'not reviewed'}."
+        return f"- [{p['repo']}]({p['url']}) — {p['summary']} **{p['maturity']}**{' · 🤖' if p['agent_maintenance'] else ''}{release}{docs}. Technologies: {', '.join(p['technologies']) or 'not reviewed'}."
     lines.extend(entry(p) for p in rows if p["featured"])
     for group,title in taxonomy.items():
         lines.extend(["",f"## {title}",""])
         lines.extend(entry(p) for p in rows if p["category"]==group)
-    lines += ["","## Maintenance","","Curated descriptions are reviewed in Git. The public metadata snapshot is refreshed weekly; a missing stable release does not mean a package is unavailable. Read-only maintenance reports are separate from release or quality claims.","","See [CONTRIBUTING.md](CONTRIBUTING.md) and [maintenance design](docs/maintenance.md).",""]
+    lines += ["","## Maintenance","","Curated descriptions are reviewed in Git. The public metadata snapshot is refreshed weekly; a missing stable release does not mean a package is unavailable. Read-only maintenance reports are separate from release or quality claims.","","Claude Code or Codex, on subscription credentials, can draft catalogue entries and propose fixes for failing dependency pull requests in 🤖 repositories. Every result is checked by code, tested without credentials and merged only by a human.","","See [CONTRIBUTING.md](CONTRIBUTING.md) and [maintenance design](docs/maintenance.md).",""]
     readme="\n".join(lines)
     (ROOT/"README.md").write_text(readme,encoding="utf-8")
     write("docs/catalog.json",{"projects":rows,"taxonomy":taxonomy,"unreviewed":snapshot["unreviewed"]})
@@ -35,7 +37,7 @@ def build():
         docs=f'<a href="{esc(p["docs"],quote=True)}">Docs ↗</a>' if p["docs"] else ""
         release=esc(p["latest_release"] or ("Stable release not checked" if p["release_status"]=="unknown" else "No stable GitHub release recorded"))
         search=esc(" ".join([p["repo"],p["summary"],*p["technologies"],taxonomy[p["category"]]]).lower(),quote=True)
-        cards.append(f'<article class="card" data-category="{esc(p["category"])}" data-maturity="{esc(p["maturity"])}" data-search="{search}"><div class="eyebrow">{esc(taxonomy[p["category"]])}{" · Featured" if p["featured"] else ""}</div><h2><a href="{esc(p["url"])}">{esc(p["repo"])}</a></h2><p>{esc(p["summary"])}</p><div class="tags">{tags}</div><footer><span>{esc(p["maturity"])} · {release}</span><div><a href="{esc(p["url"])}">Code ↗</a> {docs}</div></footer></article>')
+        cards.append(f'<article class="card" data-category="{esc(p["category"])}" data-maturity="{esc(p["maturity"])}" data-search="{search}"><div class="eyebrow">{esc(taxonomy[p["category"]])}{" · Featured" if p["featured"] else ""}</div><h2><a href="{esc(p["url"])}">{esc(p["repo"])}</a></h2><p>{esc(p["summary"])}</p><div class="tags">{tags}</div><footer><span>{esc(p["maturity"])}{" · Agent repair allowlisted" if p["agent_maintenance"] else ""} · {release}</span><div><a href="{esc(p["url"])}">Code ↗</a> {docs}</div></footer></article>')
     options="".join(f'<option value="{esc(k)}">{esc(v)}</option>' for k,v in taxonomy.items())
     statuses="".join(f'<option>{esc(x)}</option>' for x in sorted({p["maturity"] for p in rows}))
     (ROOT/"docs/index.html").write_text(f'''<!doctype html>
