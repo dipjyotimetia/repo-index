@@ -128,14 +128,14 @@ def evidence(repo, number, head):
 
 # --- propose ----------------------------------------------------------------
 
-def propose(data, work):
+def propose(data, work, prompts=("repair.md", "review.md"), schema=FIX_SCHEMA):
     """Return (result, patch). Every failure mode yields a state; none yields an unchecked patch."""
     limits = policy()["agent"]["limits"]
     tree = Tree(work).checkout(data["repo"], data["head"], data["base"])
     context = agent.untrusted("evidence", json.dumps(data, indent=1, ensure_ascii=False)[:EVIDENCE_LIMIT])
     result = {"state": "agent-unavailable", "provider": None, "reviewer": None, "report": None, "review": None, "reason": None}
     try:
-        result["provider"], result["report"] = agent.run(prompt("repair.md") + "\n\n" + context, FIX_SCHEMA, tree.src, edit=True, reset=tree.reset)
+        result["provider"], result["report"] = agent.run(prompt(prompts[0]) + "\n\n" + context, schema, tree.src, edit=True, reset=tree.reset)
     except agent.AgentError as error:
         return {**result, "reason": str(error)}, b""
     patch = tree.patch()
@@ -152,7 +152,7 @@ def propose(data, work):
         return {**result, "state": "rejected-by-policy", "reason": str(error)}, b""
     # Prefer the other vendor's model as reviewer; fall back to a fresh session of the same one.
     order = sorted(policy()["agent"]["providers"], key=lambda p: p == result["provider"])
-    question = "\n\n".join([prompt("review.md"), context, agent.untrusted("patch", patch.decode("utf-8", "replace"))])
+    question = "\n\n".join([prompt(prompts[1]), context, agent.untrusted("patch", patch.decode("utf-8", "replace"))])
     try:
         result["reviewer"], result["review"] = agent.run(question, REVIEW_SCHEMA, tree.src, order=order, reset=tree.reset)
     except agent.AgentError as error:
@@ -230,12 +230,12 @@ def file_changes(tree):
 
 COMMIT = """mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }"""
 
-def push(repo, branch, head, tree, provider):
+def push(repo, branch, head, tree, provider, headline="fix: adapt to dependency update"):
     """Create one signed commit. GitHub rejects it atomically if the branch moved."""
     response = api("graphql", data={"query": COMMIT, "variables": {"input": {
         "branch": {"repositoryNameWithOwner": f"{OWNER}/{repo}", "branchName": branch},
         "expectedHeadOid": head,
-        "message": {"headline": "fix: adapt to dependency update", "body": f"Automated repair by repo-index ({provider})."},
+        "message": {"headline": headline, "body": f"Automated repair by repo-index ({provider})."},
         "fileChanges": file_changes(tree)}}})
     if response.get("errors"):
         raise RuntimeError("Commit refused; the branch may have moved")

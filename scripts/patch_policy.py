@@ -31,9 +31,11 @@ GENERATED = {"go.sum", "package-lock.json", "bun.lock", "uv.lock"}
 # Changing these could alter CI, agent instructions, ownership or package sources.
 DENIED = (".github/*", ".git*", "*/.git*", ".claude/*", "*/.claude/*", ".codex/*", "*/.codex/*", ".agents/*", ".cursor/*",
           "CLAUDE.md", "*/CLAUDE.md", "AGENTS.md", "*/AGENTS.md", "REVIEW.md", "CODEOWNERS", "*/CODEOWNERS",
-          ".npmrc", "*/.npmrc", "bunfig.toml", "*/bunfig.toml", ".env*", "*/.env*", "gradle/wrapper/*", "*/gradle/wrapper/*", ".gitlab-ci.yml", ".circleci/*")
+          ".npmrc", "*/.npmrc", "bunfig.toml", "*/bunfig.toml", ".env*", "*/.env*", "gradle/wrapper/*", "*/gradle/wrapper/*", ".gitlab-ci.yml", ".circleci/*",
+          # Scanner configuration: editing it would hide a finding instead of fixing it.
+          ".trivyignore*", "*/.trivyignore*", ".semgrepignore", ".snyk", "*/.snyk", "osv-scanner.toml", "*/osv-scanner.toml", ".golangci.*", "*/.golangci.*")
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec|e2e)/|_test\.go$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test_[^/]*\.py$|(Test|Tests|IT)\.(java|kt)$")
-SKIP_MARKER = re.compile(r"\bt\.Skip(f|Now)?\(|\b(it|test|describe)\.(skip|todo|only)\b|\bx(it|describe)\(|@(Disabled|Ignore)\b|pytest\.(mark\.)?(skip|xfail)|unittest\.skip|//nolint|eslint-disable|@ts-(ignore|nocheck|expect-error)|noqa")
+SKIP_MARKER = re.compile(r"\bt\.Skip(f|Now)?\(|\b(it|test|describe)\.(skip|todo|only)\b|\bx(it|describe)\(|@(Disabled|Ignore)\b|pytest\.(mark\.)?(skip|xfail)|unittest\.skip|//nolint|eslint-disable|@ts-(ignore|nocheck|expect-error)|noqa|codeql\[|lgtm\s*\[|#\s*nosec|nosemgrep|NOSONAR|trivy:ignore|@SuppressWarnings")
 
 JS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 SOURCES = {"go": (".go",), "npm": JS, "bun": JS, "uv": (".py",)}

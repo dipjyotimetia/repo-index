@@ -21,7 +21,8 @@
       "max_turns": 60,
       "agent_timeout_minutes": 30,
       "max_changed_files": 15,
-      "max_changed_lines": 400
+      "max_changed_lines": 400,
+      "max_alerts_per_pr": 10
     },
     "verify": {
       "agent-knowledge-factory": {

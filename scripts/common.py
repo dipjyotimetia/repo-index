@@ -53,14 +53,18 @@ def _request(path, query=None, data=None):
 
 def api(path, query=None, missing_ok=False, data=None):
     """Call the GitHub API. Reads retry transient failures; writes are sent once."""
+    return _call(path, query, missing_ok, data)[0]
+
+def _call(path, query=None, missing_ok=False, data=None):
+    """Return (JSON body, Link header)."""
     attempts = ATTEMPTS if data is None else 1
     for attempt in range(attempts):
         try:
             with _OPENER.open(_request(path, query, data), timeout=30) as response:
-                return json.load(response)
+                return json.load(response), getattr(response, "headers", {}).get("Link") or ""
         except urllib.error.HTTPError as error:
             if missing_ok and error.code == 404:
-                return None
+                return None, ""
             if error.code in {301, 307, 308} and data is None:
                 raise RuntimeError(f"GitHub API moved: {path} (renamed or transferred repository?)") from None
             wait = _retry_wait(error, attempt)
@@ -106,6 +110,21 @@ def paginate(path, query=None):
             return
         page += 1
 
+def cursor_pages(path, query=None):
+    """List an endpoint that rejects page numbers, such as Dependabot alerts. A 404 is an empty list."""
+    query={**(query or {}),"per_page":100}
+    while True:
+        batch,link=_call(path,query,missing_ok=True)
+        yield from batch or []
+        following=re.search(r'<([^>]+)>;\s*rel="next"',link)
+        if not following:
+            return
+        # Take only the cursor, so the credential is never sent to a URL from a response.
+        cursor=dict(urllib.parse.parse_qsl(urllib.parse.urlparse(following[1]).query)).get("after")
+        if not cursor or cursor==query.get("after"):
+            raise ValueError("Expected a new pagination cursor")
+        query["after"]=cursor
+
 def public_repo(repo):
     return (repo.get("owner",{}).get("login","").lower()==OWNER and
             repo.get("private") is False and repo.get("visibility")=="public" and
@@ -140,7 +159,7 @@ def check_catalog():
     return projects,taxonomy
 
 POLICY_FIELDS={"repositories","bot_accounts","agent"}
-LIMITS={"max_prs_per_run","max_attempts_per_pr","max_turns","agent_timeout_minutes","max_changed_files","max_changed_lines"}
+LIMITS={"max_prs_per_run","max_attempts_per_pr","max_turns","agent_timeout_minutes","max_changed_files","max_changed_lines","max_alerts_per_pr"}
 
 def check_policy(policy, catalogued):
     if set(policy)!=POLICY_FIELDS or not set(policy["repositories"])<=catalogued:
