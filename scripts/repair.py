@@ -7,12 +7,14 @@ verify    no credentials at all           refresh lockfiles, build and test
 publish   write token for one repository  commit and comment; runs no project code
 local     your own CLI login              evidence + propose + verify, never publishes
 """
+
 import argparse
 import json
 import os
 import sys
 import tempfile
 from pathlib import Path, PurePosixPath
+
 import agent
 import pipeline
 from common import OWNER, api, download_log, paginate, pull_link, run, summary, table, why
@@ -27,10 +29,15 @@ FILE_PATCH, ALL_PATCHES = 6_000, 24_000
 
 # --- plan -------------------------------------------------------------------
 
+
 def attempted_heads(comments):
     """Commits already attempted. Only app-authored markers count, so outsiders cannot forge them."""
-    return [c["body"].split(MARKER, 1)[1].split(" ", 1)[0] for c in comments
-            if (c.get("user") or {}).get("type") == "Bot" and MARKER in (c.get("body") or "")]
+    return [
+        c["body"].split(MARKER, 1)[1].split(" ", 1)[0]
+        for c in comments
+        if (c.get("user") or {}).get("type") == "Bot" and MARKER in (c.get("body") or "")
+    ]
+
 
 def skip_reason(row, heads, paths, limits, attempted=()):
     if row["state"] != "failure-observed":
@@ -46,6 +53,7 @@ def skip_reason(row, heads, paths, limits, attempted=()):
     if not supported(paths):
         return "no supported dependency manifest changed"
     return None
+
 
 def plan(only_repo=None, only_pr=None, attempted=()):
     """Choose pull requests. `attempted` holds commits a dry run already tried, since it posts no marker.
@@ -84,22 +92,33 @@ def plan(only_repo=None, only_pr=None, attempted=()):
         notes.append((error["repo"], None, f"Could not be read ({error['reason']})"))
     return chosen, notes
 
+
 def plan_summary(mode, notes):
     count = lambda word: sum(result.startswith(word) for *_, result in notes)
     text = f"## Dependency repair plan ({mode})\n\n{count('Selected')} selected, {count('Skipped')} skipped, {count('Could not')} could not be read\n\n"
     rows = [(repo, pull_link(repo, pr) if pr else "", result) for repo, pr, result in notes]
-    return text + (table(["Repository", "Pull request", "Result"], rows) if rows else "No open Dependabot or Renovate pull request matched.\n\n")
+    return text + (
+        table(["Repository", "Pull request", "Result"], rows)
+        if rows
+        else "No open Dependabot or Renovate pull request matched.\n\n"
+    )
+
 
 # --- evidence ---------------------------------------------------------------
+
 
 def live_pull(repo, number, head):
     """Fetch the PR and confirm it is still the open same-repository PR we planned for."""
     pull = api(repo_path(repo) + f"/pulls/{number}")
-    if (pull["state"] != "open" or pull["head"]["sha"] != head
-            or (pull["head"].get("repo") or {}).get("full_name") != f"{OWNER}/{repo}"
-            or pull["user"]["login"] not in policy()["bot_accounts"]):
+    if (
+        pull["state"] != "open"
+        or pull["head"]["sha"] != head
+        or (pull["head"].get("repo") or {}).get("full_name") != f"{OWNER}/{repo}"
+        or pull["user"]["login"] not in policy()["bot_accounts"]
+    ):
         return None
     return pull
+
 
 def evidence(repo, number, head):
     pull = live_pull(repo, number, head)
@@ -110,28 +129,77 @@ def evidence(repo, number, head):
     failed = [c for c in latest_checks(check_runs(path, head), head) if c.get("conclusion") in FAILED]
     share = min(LOG_TAIL, ALL_LOGS // max(len(failed), 1))
     for check in failed:
-        log = download_log(path + f"/actions/jobs/{check['id']}/logs", share) if (check.get("app") or {}).get("slug") == "github-actions" else None
-        notes = api(path + f"/check-runs/{check['id']}/annotations", {"per_page": max(3, 30 // len(failed))}, missing_ok=True) or []
-        failures.append({"check": check["name"], "log_tail": log, "log_available": log is not None,
-                         "annotations": [{"path": n.get("path"), "start_line": n.get("start_line"), "message": (n.get("message") or "")[:500]} for n in notes]})
+        log = (
+            download_log(path + f"/actions/jobs/{check['id']}/logs", share)
+            if (check.get("app") or {}).get("slug") == "github-actions"
+            else None
+        )
+        notes = (
+            api(
+                path + f"/check-runs/{check['id']}/annotations",
+                {"per_page": max(3, 30 // len(failed))},
+                missing_ok=True,
+            )
+            or []
+        )
+        failures.append(
+            {
+                "check": check["name"],
+                "log_tail": log,
+                "log_available": log is not None,
+                "annotations": [
+                    {
+                        "path": n.get("path"),
+                        "start_line": n.get("start_line"),
+                        "message": (n.get("message") or "")[:500],
+                    }
+                    for n in notes
+                ],
+            }
+        )
     for status in api(path + f"/commits/{head}/status", {"per_page": 100})["statuses"]:
         if status["state"] in {"failure", "error"}:
-            failures.append({"check": status["context"], "log_tail": None, "log_available": False,
-                             "annotations": [{"message": status.get("description")}]})
+            failures.append(
+                {
+                    "check": status["context"],
+                    "log_tail": None,
+                    "log_available": False,
+                    "annotations": [{"message": status.get("description")}],
+                }
+            )
     # Renovate explains lockfile problems in a comment on its own pull request.
-    notes = [c["body"][:6000] for c in paginate(path + f"/issues/{number}/comments") if c["user"]["login"] == pull["user"]["login"]][-3:]
+    notes = [
+        c["body"][:6000]
+        for c in paginate(path + f"/issues/{number}/comments")
+        if c["user"]["login"] == pull["user"]["login"]
+    ][-3:]
     changed = list(paginate(path + f"/pulls/{number}/files"))
     lockfile = lambda f: PurePosixPath(f["filename"]).name in GENERATED
     share = min(FILE_PATCH, ALL_PATCHES // max(sum(not lockfile(f) for f in changed), 1))
-    files = [{"filename": f["filename"], "patch": "" if lockfile(f) else (f.get("patch") or "")[:share]} for f in changed]
+    files = [
+        {"filename": f["filename"], "patch": "" if lockfile(f) else (f.get("patch") or "")[:share]} for f in changed
+    ]
     # Most useful first: the prompt cuts whatever exceeds its limit from the end.
-    return {"repo": repo, "pr": number, "head": head, "base": pull["base"]["sha"], "branch": pull["head"]["ref"],
-            "title": pull["title"], "failures": failures, "bot_comments": notes, "body": (pull.get("body") or "")[:8000], "files": files}
+    return {
+        "repo": repo,
+        "pr": number,
+        "head": head,
+        "base": pull["base"]["sha"],
+        "branch": pull["head"]["ref"],
+        "title": pull["title"],
+        "failures": failures,
+        "bot_comments": notes,
+        "body": (pull.get("body") or "")[:8000],
+        "files": files,
+    }
+
 
 # --- propose and verify -----------------------------------------------------
 
+
 def propose(data, work):
     return pipeline.propose(data, work, ("repair.md", "review.md"))
+
 
 def normalize(data, patch, work):
     """Apply the patch, refresh lockfiles and re-check the result."""
@@ -142,16 +210,27 @@ def normalize(data, patch, work):
         raise VerificationFailed("Nothing changed after refreshing lockfiles")
     return tree.patch()
 
+
 # --- publish ----------------------------------------------------------------
+
 
 def comment_body(row, state, result, commit=None, failed=""):
     report, review = result.get("report") or {}, result.get("review") or {}
-    titles = {"ready": "Fix pushed", "no-safe-fix": "No safe automatic fix", "rejected-by-policy": "Fix discarded by policy",
-              "rejected-by-review": "Fix discarded by review", "verification-failed": "Fix discarded: verification failed"}
+    titles = {
+        "ready": "Fix pushed",
+        "no-safe-fix": "No safe automatic fix",
+        "rejected-by-policy": "Fix discarded by policy",
+        "rejected-by-review": "Fix discarded by review",
+        "verification-failed": "Fix discarded: verification failed",
+    }
     lines = [f"### Dependency repair: {titles[state]}", ""]
     if report:
-        lines += [f"**Root cause:** {agent.plain(report['root_cause'], 900)}", "",
-                  f"**{'Change' if state == 'ready' else 'Assessment'}:** {agent.plain(report['summary'], 900)}", ""]
+        lines += [
+            f"**Root cause:** {agent.plain(report['root_cause'], 900)}",
+            "",
+            f"**{'Change' if state == 'ready' else 'Assessment'}:** {agent.plain(report['summary'], 900)}",
+            "",
+        ]
         if report["human_action"].strip():
             lines += [f"**For a human:** {agent.plain(report['human_action'], 600)}", ""]
     if state == "rejected-by-policy":
@@ -160,9 +239,13 @@ def comment_body(row, state, result, commit=None, failed=""):
         lines += [f"**What failed:** {agent.plain(failed, 300)}", ""]
     lines += pipeline.review_lines(review)
     if commit:
-        lines += [f"Pushed {commit}. The checks in the repo-index policy passed in an isolated runner; this repository's own CI and a human review still decide the merge.", ""]
+        lines += [
+            f"Pushed {commit}. The checks in the repo-index policy passed in an isolated runner; this repository's own CI and a human review still decide the merge.",
+            "",
+        ]
     lines += [pipeline.signature(result), f"{MARKER}{row['head']} state={state} -->"]
     return "\n".join(lines)
+
 
 def publish(row, result, patch, verified, live, work, failed=""):
     state = result["state"]
@@ -182,18 +265,28 @@ def publish(row, result, patch, verified, live, work, failed=""):
         if not tree.changes():
             raise RuntimeError("Verified patch is empty")
         if live:
-            commit = push(row["repo"], pull["head"]["ref"], row["head"], tree, result["provider"], "fix: adapt to dependency update")
+            commit = push(
+                row["repo"],
+                pull["head"]["ref"],
+                row["head"],
+                tree,
+                result["provider"],
+                "fix: adapt to dependency update",
+            )
     body = comment_body(row, state, result, commit, failed)
     if live:
         api(repo_path(row["repo"]) + f"/issues/{row['pr']}/comments", data={"body": body})
         return body
     return "**Dry run: nothing was pushed or posted.**\n\n" + body
 
+
 # --- command line -----------------------------------------------------------
+
 
 def slim(data):
     """What later jobs need. The result becomes a public artifact, so logs stay out of it."""
     return {**{k: data[k] for k in ("repo", "pr", "head", "base")}, "paths": [f["filename"] for f in data["files"]]}
+
 
 def local(options):
     """Whole pipeline minus publishing, on the owner's machine and CLI login."""
@@ -215,6 +308,7 @@ def local(options):
     print(json.dumps(result, indent=2, ensure_ascii=False))
     print(f"Saved to {options.out}; nothing was pushed.")
 
+
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parsers = pipeline.add_stages(parser.add_subparsers(dest="stage", required=True))
@@ -228,6 +322,7 @@ def arguments():
     parsers["publish"].add_argument("--failed", default="", help="what verify reported as failed")
     parsers["publish"].add_argument("--live", action="store_true")
     return parser.parse_args()
+
 
 def main():
     options = arguments()
@@ -251,11 +346,15 @@ def main():
         print(f"Outcome: {result['state']}" + (f" ({result['reason']})" if result["reason"] else ""))
         # A usage limit or outage should be visible and must not count as an attempt.
         if result["state"] == "agent-unavailable":
-            summary(f"## {data['repo']}#{data['pr']}\n\nNo agent answered, so nothing was recorded and the next run tries again: {agent.plain(result['reason'] or '', 400)}\n")
+            summary(
+                f"## {data['repo']}#{data['pr']}\n\nNo agent answered, so nothing was recorded and the next run tries again: {agent.plain(result['reason'] or '', 400)}\n"
+            )
             return 1
     elif options.stage == "normalize":
         data, _ = pipeline.load_saved(out)
-        (out / "verified.patch").write_bytes(pipeline.with_verdict(lambda: normalize(data, (out / "fix.patch").read_bytes(), options.work), detail=True))
+        (out / "verified.patch").write_bytes(
+            pipeline.with_verdict(lambda: normalize(data, (out / "fix.patch").read_bytes(), options.work), detail=True)
+        )
     elif options.stage == "test":
         data, _ = pipeline.load_saved(out)
         tree = Tree(options.work)
@@ -264,8 +363,12 @@ def main():
         _, result = pipeline.load_saved(out)
         verified = options.verify_result == "success"
         if result["state"] == "ready" and not verified and options.verdict != "failed":
-            summary(f"## {options.repo}#{options.pr}\n\nThe runner stopped before it could judge the fix. Nothing was recorded, so the next run tries again.\n")
-            raise RuntimeError("Verification stopped before it could judge the fix; nothing recorded, the next run retries")
+            summary(
+                f"## {options.repo}#{options.pr}\n\nThe runner stopped before it could judge the fix. Nothing was recorded, so the next run tries again.\n"
+            )
+            raise RuntimeError(
+                "Verification stopped before it could judge the fix; nothing recorded, the next run retries"
+            )
         patch = (out / "verified.patch").read_bytes() if verified else b""
         row = {"repo": options.repo, "pr": options.pr, "head": options.head}
         with tempfile.TemporaryDirectory() as directory:
@@ -273,6 +376,7 @@ def main():
         print(body)
         summary(f"## {options.repo}#{options.pr}\n\n{body}\n")
     return 0
+
 
 if __name__ == "__main__":
     run(main)
