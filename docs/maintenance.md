@@ -117,9 +117,15 @@ The agent sees only a repository's public README, file list, languages and descr
 REPO_INDEX_LOCAL_LOGIN=1 python scripts/curate.py propose --repos "typhon pubsub-emulator"
 ```
 
+## Architecture animation
+
+The README animation is made with [Archify](https://github.com/tt-a1i/archify) 3.4. When a flow changes, edit the diagrams or `architecture.story.json` in `docs/architecture/`, then run `scripts/render_architecture.sh <archify-checkout>`. It needs Node, Chrome and ffmpeg.
+
 ## Public data
 
 The refresh looks up only the repositories in `catalog/projects.yaml` and their latest stable GitHub release; it never lists or adds others. Transient errors are retried; remaining errors fail the run without rewriting the snapshot. A repository that was renamed, deleted or made private stops the refresh, and the error names it.
+
+The README shows each repository's latest tag as a live badge from [shields.io](https://shields.io), so a new tag appears there without a refresh, once the badge and GitHub image caches expire. A project added to the catalogue gets its badge automatically. The site, `catalog.json` and `llms.txt` use the weekly release data.
 
 The audit reports observed failures, pending or unknown, and no observed failure. It never declares a repository healthy, and reports contain no logs, PR text or secrets.
 

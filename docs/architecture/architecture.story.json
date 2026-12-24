@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "title": "How repo-index works",
+  "preset": "classic",
+  "views": [
+    {
+      "id": "catalogue",
+      "type": "workflow",
+      "input": "catalogue.workflow.json"
+    },
+    {
+      "id": "updates",
+      "type": "workflow",
+      "input": "updates.workflow.json"
+    },
+    {
+      "id": "alerts",
+      "type": "workflow",
+      "input": "alerts.workflow.json"
+    }
+  ],
+  "steps": [
+    {
+      "view": "catalogue",
+      "title": "One catalogue feeds everything",
+      "body": "Public GitHub data is refreshed weekly. You merge the pull request, then the README and site update.",
+      "trace": {
+        "edges": [
+          "read",
+          "open",
+          "deploy"
+        ],
+        "action": "trace"
+      },
+      "duration": 5
+    },
+    {
+      "view": "updates",
+      "title": "A failed update gets a fix",
+      "body": "AI fixes a failing Renovate or Dependabot pull request, on that same pull request.",
+      "trace": {
+        "edges": [
+          "pick-update",
+          "evidence",
+          "patch",
+          "tested",
+          "pr"
+        ],
+        "action": "trace"
+      },
+      "duration": 7
+    },
+    {
+      "view": "alerts",
+      "title": "A security alert gets a new PR",
+      "body": "Dependabot and code scanning alerts go through the same jobs and end in a new pull request.",
+      "trace": {
+        "edges": [
+          "pick-alert",
+          "evidence",
+          "patch",
+          "tested",
+          "pr"
+        ],
+        "action": "trace"
+      },
+      "duration": 7
+    },
+    {
+      "view": "alerts",
+      "title": "Doubtful fixes stop here",
+      "body": "A rejected review, a broken rule or a failing test means no fix is pushed. Nothing merges on its own.",
+      "trace": {
+        "edges": [
+          "rejected",
+          "failed"
+        ],
+        "action": "parallel"
+      },
+      "duration": 5
+    }
+  ]
+}
