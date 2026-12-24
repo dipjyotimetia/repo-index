@@ -34,6 +34,9 @@ class CatalogueTests(unittest.TestCase):
             text=(ROOT/page).read_text(encoding="utf-8")
             self.assertEqual(projects,set(re.findall(rf"https://github.com/{OWNER}/([\w.-]+)",text))-{"repo-index"},page)
         self.assertNotRegex((ROOT/"docs/llms.txt").read_text(encoding="utf-8"),r"\]\((?!https://)")
+    def test_readme_has_a_live_tag_badge_per_project(self):
+        text=(ROOT/"README.md").read_text(encoding="utf-8")
+        self.assertEqual(sorted(p["repo"] for p in check_catalog()[0]),sorted(re.findall(rf"img\.shields\.io/github/v/tag/{OWNER}/([\w.-]+)\?",text)))
     def test_invalid_release_lookup_aborts(self):
         def fail(_): raise RuntimeError("rate limit")
         with patch("discover.project_index",return_value={"restura":{}}):
