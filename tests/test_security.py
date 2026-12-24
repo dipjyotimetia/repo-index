@@ -1,7 +1,6 @@
 import io
 import json
 import os
-import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -9,7 +8,6 @@ from test_agents import APPROVE, FIXED, LIMITS, Sandbox
 import advisories
 import common
 import patch_policy
-import repair
 import security
 
 def dependency(number=1, name="dep", vulnerable="< 2.0.0", patched="2.0.0", path="go.mod", ecosystem="go", severity="high"):
@@ -77,9 +75,11 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(p):
                 self.assertEqual(not handled, bool(self.groups("dependabot", [dependency()], [p])))
 
-    def plan(self, alerts, pulls=(), attempted=(), history=()):
-        repo = {"owner": {"login": common.OWNER}, "private": False, "visibility": "public", "fork": False, "name": "x"}
+    def plan(self, alerts, pulls=(), attempted=(), history=(), leftover=None, **info):
+        repo = {"owner": {"login": common.OWNER}, "private": False, "visibility": "public", "fork": False, "name": "x", **info}
         def api(path, query=None, **_):
+            if "/git/ref/" in path:
+                return leftover
             return list(history) if path.endswith("/pulls") else repo
         def cursor(path, query=None):
             result = alerts(path)
@@ -92,7 +92,7 @@ class SelectionTests(unittest.TestCase):
     def test_plan_covers_every_registered_repository(self):
         seen = []
         rows, notes = self.plan(lambda path: seen.append(path) or [])
-        registered = common.load("catalog/maintenance.yaml")["repositories"]
+        registered = common.load("catalog/maintenance.json")["repositories"]
         self.assertEqual({f"repos/{common.OWNER}/{r}/{k}/alerts" for r in registered for k in security.KINDS}, set(seen))
         self.assertEqual([], rows)
 
@@ -106,6 +106,22 @@ class SelectionTests(unittest.TestCase):
     def test_unreadable_is_unknown_not_clean(self):
         rows, notes = self.plan(lambda path: RuntimeError("GitHub API 403"))
         self.assertTrue(all("UNKNOWN" in n for n in notes))
+        # A repository that turned private is reported, and does not stop the others.
+        with patch("security.public_repo", side_effect=[False] + [True] * 20):
+            rows, notes = self.plan(lambda path: [dependency()] if "typhon/dependabot" in path else [])
+        self.assertIn("UNKNOWN", notes[0])
+        self.assertEqual(["typhon"], [r["repo"] for r in rows])
+        with patch("common._call", side_effect=RuntimeError("GitHub API 404")), self.assertRaises(RuntimeError):
+            list(common.cursor_pages("x"))
+
+    def test_archived_and_blocked_groups_cost_no_agent_call(self):
+        only = lambda path: [dependency()] if "typhon/dependabot" in path else []
+        rows, notes = self.plan(only, archived=True)
+        self.assertEqual([], rows)
+        self.assertTrue(all("archived" in n for n in notes))
+        rows, notes = self.plan(only, leftover={"ref": "x"})
+        self.assertEqual([], rows)
+        self.assertEqual(1, sum("delete it to retry" in n for n in notes))
 
     def test_plan_skips_attempted_published_and_waiting(self):
         only = lambda path: [dependency()] if "typhon/dependabot" in path else []
@@ -155,8 +171,14 @@ class FixTests(Sandbox):
         with patch("sys.stderr", io.StringIO()):
             return security.propose(self.data, self.tmp / name)
 
-    def api(self, path, query=None, missing_ok=False, data=None):
+    def api(self, path, query=None, missing_ok=False, data=None, method=None):
+        if method:
+            self.posts.append((method, path))
+            return None
         if data is not None:
+            if path.endswith(self.broken):
+                self.history = self.after
+                raise RuntimeError("GitHub API 502")
             self.posts.append((path, data))
             return {"data": {"createCommitOnBranch": {"commit": {"oid": "f" * 40}}}} if path == "graphql" else {"html_url": "https://github.com/pr"}
         if path.endswith("/pulls"):
@@ -166,9 +188,10 @@ class FixTests(Sandbox):
         return {"owner": {"login": common.OWNER}, "private": self.private, "visibility": "private" if self.private else "public", "fork": False,
                 "name": "typhon", "default_branch": "main"}
     history, leftover, private = (), None, False
+    broken, after = ("nothing",), () # Which write fails, and what the pull request list shows afterwards.
 
     def publish(self, result, diff, resolved=(1,), name="w"):
-        with patch("security.api", side_effect=self.api), patch("repair.api", side_effect=self.api):
+        with patch("security.api", side_effect=self.api), patch("pipeline.api", side_effect=self.api):
             return security.publish(self.data, result, diff, list(resolved), self.tmp / name)
 
     BUMP = "printf 'module x\nrequire dep v2.0.0\n' > go.mod"
@@ -232,6 +255,19 @@ class FixTests(Sandbox):
         with self.assertRaises(ValueError):
             self.publish(result, diff, name="w5")
         self.assertEqual([], self.posts)
+
+    def test_failed_publish_leaves_no_branch_behind(self):
+        result, diff = self.run_fix(self.BUMP)
+        for i, self.broken in enumerate([("graphql",), ("/pulls",)]):
+            self.posts.clear()
+            with self.assertRaisesRegex(RuntimeError, "502"):
+                self.publish(result, diff, name=f"w{i}")
+            self.assertEqual(("DELETE", f"repos/{common.OWNER}/typhon/git/refs/heads/repo-index/security-dependabot-abc"), self.posts[-1])
+        # The pull request exists although the response was lost: keep it.
+        self.posts.clear()
+        self.after = [{"number": 9}]
+        self.assertTrue(self.publish(result, diff, name="w9"))
+        self.assertNotIn("DELETE", [p[0] for p in self.posts])
 
 class UpgradeTests(unittest.TestCase):
     def test_commands_use_highest_patched_version_and_no_token(self):

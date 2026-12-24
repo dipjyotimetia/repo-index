@@ -17,7 +17,7 @@ jobs:
   propose:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.AGENT_CURATION == 'on')
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 140
     permissions:
       contents: read
     steps:
@@ -25,9 +25,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/agent-cli
-      - run: python scripts/discover.py
-        env:
-          GH_TOKEN: ${{ github.token }}
       - run: python scripts/curate.py propose --repos "$REPOS" --file "$RUNNER_TEMP/proposals.json"
         env:
           REPOS: ${{ inputs.repos }}
@@ -65,9 +62,7 @@ jobs:
           python scripts/curate.py apply --file "$RUNNER_TEMP/proposals.json"
           if git diff --quiet; then echo "No accepted proposals."; exit 0; fi
           python scripts/discover.py
-          python scripts/validate.py
-          python scripts/generate.py
-          python -m unittest discover -s tests
+          scripts/check.sh
           {
             echo 'Agent-drafted catalogue entries. Quotes, technologies and links were checked against each README;'
             echo 'please still check that the category, maturity and wording are right before merging.'

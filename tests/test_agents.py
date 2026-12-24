@@ -1,4 +1,5 @@
 import io
+import http.client
 import json
 import os
 import subprocess
@@ -14,10 +15,11 @@ import agent
 import common
 import curate
 import patch_policy
+import pipeline
 import repair
-from maintenance import classify
+from maintenance import classify, observe
 
-LIMITS = common.load("catalog/maintenance.yaml")["agent"]["limits"]
+LIMITS = common.load("catalog/maintenance.json")["agent"]["limits"]
 FIXED = {"outcome": "fixed", "root_cause": "Old() was removed", "summary": "Call New()", "human_action": ""}
 APPROVE = {"verdict": "approve", "risk": "low", "findings": ["app.go is correct"]}
 
@@ -165,9 +167,9 @@ class AgentTests(Sandbox):
 
     def test_malformed_answer_is_refused(self):
         with self.assertRaises(agent.AgentError):
-            agent.check_schema({**APPROVE, "verdict": "maybe"}, repair.REVIEW_SCHEMA)
+            agent.check_schema({**APPROVE, "verdict": "maybe"}, pipeline.REVIEW_SCHEMA)
         with self.assertRaises(agent.AgentError):
-            agent.check_schema({"verdict": "approve"}, repair.REVIEW_SCHEMA)
+            agent.check_schema({"verdict": "approve"}, pipeline.REVIEW_SCHEMA)
 
     def test_local_login_never_applies_in_ci(self):
         with patch.dict(os.environ, {agent.LOCAL_LOGIN: "1"}):
@@ -187,8 +189,59 @@ class PatchPolicyTests(Sandbox):
                 patch_policy.inspect(self.edited(shell, f"c{i}"), LIMITS, self.base)
 
     def test_normal_fix_passes(self):
-        tree = self.edited("echo 'New()' > app.go; seq 1 9000 > go.sum")
-        self.assertEqual(["app.go", "go.sum"], patch_policy.inspect(tree, LIMITS, self.base))
+        tree = self.edited("echo 'New()' > app.go; echo 'moreChecks()' >> app_test.go")
+        self.assertEqual(["app.go", "app_test.go"], patch_policy.inspect(tree, LIMITS, self.base, authored=True))
+
+    def test_only_tools_write_lockfiles(self):
+        tree = self.edited("seq 1 9000 > go.sum")
+        self.assertEqual(["go.sum"], patch_policy.inspect(tree, LIMITS, self.base))
+        with self.assertRaisesRegex(patch_policy.PolicyViolation, "lockfile by hand"):
+            patch_policy.inspect(tree, LIMITS, self.base, authored=True)
+
+    def test_verification_cannot_be_defeated(self):
+        package = {"scripts": {"test": "jest"}, "dependencies": {"a": "1.0.0", "b": "1.0.0"}}
+        python = '[project]\nname = "x"\ndependencies = ["a==1", "b>=1"]\n[tool.pytest.ini_options]\naddopts = "-q"\n'
+        gradle = 'dependencies {\n  implementation("a:a:1")\n}\n'
+        self.base = self.commit({"package.json": json.dumps(package), "pyproject.toml": python, "build.gradle.kts": gradle})
+        package["dependencies"]["a"] = "2.0.0"
+        self.head = self.commit({"package.json": json.dumps(package), "pyproject.toml": python.replace("a==1", "a==2"), "build.gradle.kts": gradle.replace("a:1", "a:2"),
+                                 "go.mod": "module x\nrequire dep v3\n"})
+        def js(change):
+            data = json.loads(json.dumps(package))
+            change(data)
+            return f"cat > package.json <<'X'\n{json.dumps(data, indent=4)}\nX"
+        bad = {"scripts": (js(lambda d: d["scripts"].update(test="true")), "more than dependency"),
+               "no scripts": (js(lambda d: d.pop("scripts")), "more than dependency"),
+               "git source": (js(lambda d: d["dependencies"].update(b="git+https://evil.example/b.git")), "outside the registry"),
+               "shorthand": (js(lambda d: d.update(overrides={"c": {"b": "evil/b"}})), "outside the registry"),
+               "reformatted revert": (js(lambda d: d["dependencies"].update(a="1.0.0")), "reverts"),
+               "dropped": (js(lambda d: d["dependencies"].pop("a")), None),
+               "broken": ("echo '{' > package.json", "cannot be checked"),
+               "go replace": ("printf 'replace (\n dep => evil.example/dep v1.0.0\n)\n' >> go.mod", "more than dependency"),
+               "go revert": ("printf 'module x\n\nrequire (\n dep v2\n)\n' > go.mod", "reverts"),
+               "python source": ("sed -i 's#b>=1#b @ https://evil.example/b.whl#' pyproject.toml", "outside the registry"),
+               "python index": ("printf '[[tool.uv.index]]\nurl = \"https://evil.example\"\n' >> pyproject.toml", "more than dependency"),
+               "pytest options": ("sed -i 's/-q/--collect-only/' pyproject.toml", "more than dependency"),
+               "python revert": ("sed -i 's/a==2/a == 1/' pyproject.toml", "reverts"),
+               "gradle source": ("echo 'repositories { maven { url = uri(\"https://evil.example\") } }' >> build.gradle.kts", "package sources"),
+               "gradle revert": ("sed -i 's/ *impl.*/ implementation(\"a:a:1\")/' build.gradle.kts", "reverts"),
+               "emptied test": ("echo > app_test.go", "removes lines"),
+               "commented test": ("sed -i 's#^#// #' app_test.go", "removes lines"),
+               "build tag": ("sed -i '1i //go:build never' app_test.go", "skip")}
+        for i, (name, (shell, message)) in enumerate(bad.items()):
+            with self.subTest(name):
+                tree = self.edited(shell, f"b{i}")
+                if message:
+                    with self.assertRaisesRegex(patch_policy.PolicyViolation, message):
+                        patch_policy.inspect(tree, LIMITS, self.base, authored=True)
+                else:
+                    patch_policy.inspect(tree, LIMITS, self.base, authored=True)
+        good = [js(lambda d: d["dependencies"].update(b="^1.2.0 || ^2.0.0")), js(lambda d: d.update(overrides={"c": {"b": "1.2.0"}})),
+                "sed -i 's/b>=1/b[extra]>=1.2,<3/' pyproject.toml", "echo 'require other v1.2.0' >> go.mod",
+                "printf '[tool.uv]\nconstraint-dependencies = [\"c>=2\"]\n' >> pyproject.toml", "sed -i 's/a:2/a:3/' build.gradle.kts"]
+        for i, shell in enumerate(good):
+            with self.subTest(shell):
+                self.assertEqual(1, len(patch_policy.inspect(self.edited(shell, f"g{i}"), LIMITS, self.base, authored=True)))
 
     def test_planted_git_config_is_inert(self):
         tree = self.edited("mkdir .git; printf '[core]\n fsmonitor = touch /tmp/pwned-repo-index\n' > .git/config; echo 'New()' > app.go")
@@ -206,6 +259,7 @@ class PipelineTests(Sandbox):
     def setUp(self):
         super().setUp()
         self.row = {"repo": "typhon", "pr": 7, "head": self.head}
+        self.item = {**self.row, "base": self.base, "paths": ["go.mod"]}
         self.pull = {"state": "open", "user": {"login": "dependabot[bot]"}, "base": {"sha": self.base},
                      "head": {"sha": self.head, "ref": "dependabot/x", "repo": {"full_name": f"{common.OWNER}/typhon"}}}
         self.result = {"state": "ready", "provider": "claude", "reviewer": "codex", "report": FIXED, "review": APPROVE, "reason": None}
@@ -218,7 +272,7 @@ class PipelineTests(Sandbox):
         return {"data": {"createCommitOnBranch": {"commit": {"oid": "f" * 40}}}} if path == "graphql" else {}
 
     def publish(self, *args, name="w"):
-        with patch("repair.api", side_effect=self.api):
+        with patch("repair.api", side_effect=self.api), patch("pipeline.api", side_effect=self.api):
             return repair.publish(self.row, self.result, *args, self.tmp / name)
 
     def fix(self):
@@ -259,7 +313,7 @@ class PipelineTests(Sandbox):
     def test_normalize_then_verify(self):
         profile = {"go": {**patch_policy.PROFILES["go"], "normalize": ["echo sum > go.sum"], "verify": ["grep -q New app.go", 'test -z "${GH_TOKEN:-}"']}}
         with patch.dict(patch_policy.PROFILES, profile), patch("builtins.print"):
-            final = repair.normalize("typhon", self.head, self.base, ["go.mod"], self.tmp / "n", self.fix())
+            final = repair.normalize(self.item, self.fix(), self.tmp / "n")
             self.assertIn(b"go.sum", final)
             tree = patch_policy.Tree(self.tmp / "n")
             repair.run_stage("typhon", tree, repair.owners(tree, ["go.mod"]), "verify")
@@ -268,8 +322,8 @@ class PipelineTests(Sandbox):
                 repair.run_stage("typhon", tree, repair.owners(tree, ["go.mod"]), "verify")
 
     def test_verify_override_is_per_module(self):
-        self.assertEqual(["go build ./...", "go vet ./..."], repair.commands("agent-knowledge-factory", "go", ".", "verify"))
-        self.assertEqual(patch_policy.PROFILES["go"]["verify"], repair.commands("agent-knowledge-factory", "go", "site", "verify"))
+        self.assertEqual(["go build ./...", "go vet ./..."], pipeline.commands("agent-knowledge-factory", "go", ".", "verify"))
+        self.assertEqual(patch_policy.PROFILES["go"]["verify"], pipeline.commands("agent-knowledge-factory", "go", "site", "verify"))
 
     def test_bun_project_uses_bun_not_npm(self):
         root = self.tmp / "bun"
@@ -287,10 +341,10 @@ class PipelineTests(Sandbox):
         for i, (command, works) in enumerate([("echo sum > go.sum", True), ("true", False)]):
             with patch.dict(patch_policy.PROFILES, {"go": {**patch_policy.PROFILES["go"], "normalize": [command]}}), patch("builtins.print"):
                 if works:
-                    self.assertIn(b"go.sum", repair.normalize("typhon", self.head, self.base, ["go.mod"], self.tmp / f"l{i}", diff))
+                    self.assertIn(b"go.sum", repair.normalize(self.item, diff, self.tmp / f"l{i}"))
                 else:
                     with self.assertRaises(RuntimeError):
-                        repair.normalize("typhon", self.head, self.base, ["go.mod"], self.tmp / f"l{i}", diff)
+                        repair.normalize(self.item, diff, self.tmp / f"l{i}")
 
     def test_evidence_includes_renovate_failures(self):
         def api(path, query=None, missing_ok=False, data=None):
@@ -303,6 +357,66 @@ class PipelineTests(Sandbox):
             data = repair.evidence("typhon", 7, self.head)
         self.assertEqual("renovate/artifacts", data["failures"][0]["check"])
         self.assertEqual(["go: checksum mismatch"], data["bot_comments"])
+
+    def test_failure_log_survives_a_large_update(self):
+        checks = [{"id": n, "name": f"CI {n}", "head_sha": self.head, "conclusion": "failure", "app": {"id": n, "slug": "github-actions"}} for n in range(4)]
+        def api(path, query=None, missing_ok=False, data=None):
+            if path.endswith("/status"):
+                return {"statuses": []}
+            return [] if path.endswith("/annotations") else {**self.pull, "title": "t", "body": "b" * 9000}
+        files = [{"filename": f"m{n}/go.mod", "patch": "x" * 9000} for n in range(40)] + [{"filename": "go.sum", "patch": "y" * 9000}]
+        with patch("repair.api", side_effect=api), patch("repair.paginate", side_effect=lambda path, query=None: files if path.endswith("/files") else []), \
+             patch("repair.check_runs", return_value=checks), patch("repair.download_log", side_effect=lambda path, limit: ("step output\n" * limit + "REAL-ERROR")[-limit:]):
+            self.data = repair.evidence("typhon", 7, self.head)
+        self.script(claude=[{"answer": {**FIXED, "outcome": "no-safe-fix"}}])
+        self.propose()
+        prompt = self.calls()[0]["prompt"]
+        self.assertEqual(4, prompt.count("REAL-ERROR"))
+        self.assertTrue("go.sum" in prompt)
+        self.assertFalse("yyy" in prompt)
+
+    def test_plan_survives_one_unreadable_pull_request(self):
+        rows = [{"repo": "typhon", "pr": n, "head": f"h{n}", "state": "failure-observed", "settled": True} for n in (1, 2, 3)]
+        def pages(path, query=None):
+            if "/1/" in path:
+                raise RuntimeError("GitHub API 502")
+            return [] if path.endswith("/comments") else [{"filename": "go.mod"}]
+        with patch("repair.observe", return_value=(rows, [])), patch("repair.paginate", side_effect=pages), patch("sys.stderr", io.StringIO()):
+            self.assertEqual([2, 3], [r["pr"] for r in repair.plan()])
+            self.assertEqual([3], [r["pr"] for r in repair.plan(attempted={"h2"})])
+
+    def test_only_a_verdict_counts_as_a_failed_fix(self):
+        output = self.tmp / "output"
+        with patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}):
+            self.assertNotIn("GITHUB_OUTPUT", pipeline.project_env())
+            with self.assertRaises(RuntimeError):
+                pipeline.with_verdict(lambda: patch_policy.Tree(self.tmp / "x").checkout("typhon", "0" * 40))
+            self.assertFalse(output.exists())
+            tree = patch_policy.Tree(self.tmp / "v").checkout("typhon", self.head)
+            with patch.dict(patch_policy.PROFILES, {"go": {**patch_policy.PROFILES["go"], "verify": ["false"]}}), patch("builtins.print"), \
+                 self.assertRaises(pipeline.VerificationFailed):
+                pipeline.with_verdict(lambda: pipeline.run_stage("typhon", tree, [("go", ".")], "verify"))
+            self.assertEqual("verdict=failed\n", output.read_text())
+        out = self.tmp / "out"
+        pipeline.save(out, self.item, self.result, b"")
+        def main(*extra):
+            args = ["repair.py", "publish", "--repo", "typhon", "--pr", "7", "--head", self.head, "--out", str(out), "--live", "--verify-result", "failure", *extra]
+            with patch("sys.argv", args), patch("repair.api", side_effect=self.api), patch("builtins.print"):
+                return repair.main()
+        with self.assertRaisesRegex(RuntimeError, "next run retries"):
+            main("--verdict", "")
+        self.assertEqual([], self.posts)
+        self.assertEqual(0, main("--verdict", "failed"))
+        self.assertEqual(1, len(self.posts))
+
+    def test_downloads_are_retried_but_tests_are_not(self):
+        tree = type("T", (), {"src": Path("/")})()
+        for line, tries in (("npm ci --x", 3), ("npm test", 1)):
+            with patch.dict(patch_policy.PROFILES, {"npm": {"verify": [line]}}), patch("subprocess.run") as run, patch("time.sleep"), patch("builtins.print"):
+                run.return_value.returncode = 1
+                with self.assertRaises(pipeline.VerificationFailed):
+                    pipeline.run_stage("typhon", tree, [("npm", ".")], "verify")
+                self.assertEqual(tries, run.call_count)
 
     def test_plan_gates(self):
         row = {"state": "failure-observed", "settled": True, "conflicted": False, "head": "b"}
@@ -335,12 +449,27 @@ class CurateTests(unittest.TestCase):
                 curate.ground({**self.answer, **change}, self.data)
 
     def test_merge_keeps_featured_and_order(self):
-        projects = common.load("catalog/projects.yaml")
+        projects = common.load("catalog/projects.json")
         entry = {**curate.ground(self.answer, self.data), "repo": projects[0]["repo"]}
-        merged = curate.merge(projects, [entry, {**entry, "repo": "brand-new"}])
-        self.assertEqual([p["repo"] for p in projects] + ["brand-new"], [p["repo"] for p in merged])
+        merged = curate.merge(projects, [entry])
+        self.assertEqual([p["repo"] for p in projects], [p["repo"] for p in merged])
         self.assertTrue(merged[0]["featured"])
-        self.assertFalse(merged[-1]["featured"])
+        with self.assertRaises(ValueError):
+            curate.merge(projects, [{**entry, "repo": "brand-new"}])
+
+    def test_one_failure_or_a_slow_run_keeps_the_other_drafts(self):
+        def collect(name):
+            if name == "down":
+                raise RuntimeError("GitHub API 502")
+            return self.data
+        with patch("curate.collect", side_effect=collect), patch("agent.run", return_value=("claude", self.answer)), patch("builtins.print"):
+            out = curate.propose(["down", "demo"], {"testing": ""})
+            self.assertEqual((1, ["down"]), (len(out["accepted"]), [s["repo"] for s in out["skipped"]]))
+            with patch("time.monotonic", side_effect=[0, 0, curate.START_WITHIN + 1]):
+                out = curate.propose(["demo", "late"], {"testing": ""})
+            self.assertEqual((1, ["late"]), (len(out["accepted"]), [s["repo"] for s in out["skipped"]]))
+        with patch("curate.collect", return_value=self.data), patch("agent.run", side_effect=agent.SecretLeak("x")), self.assertRaises(agent.SecretLeak):
+            curate.propose(["demo"], {"testing": ""})
 
     def test_candidates(self):
         projects = [{"repo": "a", "maturity": "active"}, {"repo": "b", "maturity": "unreviewed"}]
@@ -392,13 +521,28 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(("failure-observed", True), state(("renovate/stability-days", "pending"), ("renovate/artifacts", "failure")))
         self.assertEqual(("pending-or-unknown", False), state(("ci/other", "pending")))
 
-    def test_schema_file_matches_code(self):
-        fields = common.load("schema/catalog.schema.json")["items"]["properties"]
-        self.assertEqual(set(common.load("catalog/taxonomy.yaml")), set(fields["category"]["enum"]))
-        self.assertEqual(common.MATURITY, set(fields["maturity"]["enum"]))
+    def test_truncated_responses_are_retried(self):
+        broken = io.BytesIO()
+        broken.read = lambda *_: (_ for _ in ()).throw(http.client.IncompleteRead(b""))
+        for first in (broken, io.BytesIO(b'{"a":')):
+            with patch.object(common._OPENER, "open", side_effect=[first, io.BytesIO(b"[1]")]), patch("time.sleep"):
+                self.assertEqual([1], common.api("x"))
+
+    def test_delete_is_sent_once_and_may_return_nothing(self):
+        with patch.object(common._OPENER, "open", return_value=io.BytesIO(b"")) as call:
+            self.assertIsNone(common.api("x", method="DELETE"))
+        self.assertEqual("DELETE", call.call_args.args[0].get_method())
+        with patch.object(common._OPENER, "open", side_effect=self.failing(502)) as call, self.assertRaises(RuntimeError):
+            common.api("x", method="DELETE")
+        self.assertEqual(1, call.call_count)
+
+    def test_archived_repository_is_not_observed(self):
+        info = {"name": "typhon", "owner": {"login": common.OWNER}, "private": False, "visibility": "public", "fork": False, "archived": True}
+        with patch("maintenance.api", return_value=info), patch("maintenance.paginate", side_effect=AssertionError):
+            self.assertEqual(([], []), observe({"repositories": ["typhon"], "bot_accounts": []}))
 
     def test_policy_rejects_unknown_repository(self):
-        policy = common.load("catalog/maintenance.yaml")
+        policy = common.load("catalog/maintenance.json")
         with self.assertRaises(ValueError):
             common.check_policy({**policy, "repositories": ["someone-else"]}, {"typhon"})
 

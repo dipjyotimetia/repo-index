@@ -1,0 +1,22 @@
+name: List recent attempts
+description: Write the cache keys of recent agent attempts to a file. Needs actions read permission.
+inputs:
+  prefix: { description: Cache key prefix, required: true }
+  file: { description: File to write, required: true }
+  retry: { description: Set to true to ignore earlier attempts, default: 'false' }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PREFIX: ${{ inputs.prefix }}
+        FILE: ${{ inputs.file }}
+        RETRY: ${{ inputs.retry }}
+      run: |
+        : > "$FILE"
+        if [ "$RETRY" != true ]; then
+          # Only main's caches count, so a pull request cannot fake an attempt.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&key=$PREFIX&per_page=100" \
+            --jq '.actions_caches[].key' > "$FILE"
+        fi

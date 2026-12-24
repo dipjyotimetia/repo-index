@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - run: python scripts/discover.py && python scripts/validate.py && python scripts/generate.py && python -m unittest discover -s tests
+      - run: python scripts/discover.py && scripts/check.sh
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Propose catalogue refresh

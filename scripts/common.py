@@ -1,4 +1,5 @@
 """Catalogue storage and public GitHub API access; standard library only."""
+import http.client
 import json
 import os
 import re
@@ -41,7 +42,7 @@ def _retry_wait(error, attempt):
         return wait if wait <= MAX_WAIT else None
     return 2.0 ** attempt if error.code in RETRY_STATUS else None
 
-def _request(path, query=None, data=None):
+def _request(path, query=None, data=None, method=None):
     url = "https://api.github.com/" + path.lstrip("/")
     if query:
         url += "?" + urllib.parse.urlencode(query)
@@ -49,28 +50,31 @@ def _request(path, query=None, data=None):
     if token := os.getenv("GH_TOKEN"):
         headers["Authorization"] = "Bearer " + token
     body = None if data is None else json.dumps(data).encode()
-    return urllib.request.Request(url, data=body, headers=headers)
+    return urllib.request.Request(url, data=body, headers=headers, method=method)
 
-def api(path, query=None, missing_ok=False, data=None):
+def api(path, query=None, missing_ok=False, data=None, method=None):
     """Call the GitHub API. Reads retry transient failures; writes are sent once."""
-    return _call(path, query, missing_ok, data)[0]
+    return _call(path, query, missing_ok, data, method)[0]
 
-def _call(path, query=None, missing_ok=False, data=None):
+def _call(path, query=None, missing_ok=False, data=None, method=None):
     """Return (JSON body, Link header)."""
-    attempts = ATTEMPTS if data is None else 1
+    reading = data is None and method is None
+    attempts = ATTEMPTS if reading else 1
     for attempt in range(attempts):
         try:
-            with _OPENER.open(_request(path, query, data), timeout=30) as response:
-                return json.load(response), getattr(response, "headers", {}).get("Link") or ""
+            with _OPENER.open(_request(path, query, data, method), timeout=30) as response:
+                body = response.read()
+                return json.loads(body) if body else None, getattr(response, "headers", {}).get("Link") or ""
         except urllib.error.HTTPError as error:
             if missing_ok and error.code == 404:
                 return None, ""
-            if error.code in {301, 307, 308} and data is None:
+            if error.code in {301, 307, 308} and reading:
                 raise RuntimeError(f"GitHub API moved: {path} (renamed or transferred repository?)") from None
             wait = _retry_wait(error, attempt)
             if wait is None or attempt == attempts - 1:
                 raise RuntimeError(f"GitHub API {error.code}: {path}") from None
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, ValueError):
+            # ValueError and HTTPException: the response was cut off before the JSON ended.
             wait = 2.0 ** attempt
             if attempt == attempts - 1:
                 raise RuntimeError(f"GitHub API unreachable: {path}") from None
@@ -96,7 +100,7 @@ def download_log(path, limit):
             while chunk := response.read(1 << 16):
                 tail = (tail + chunk)[-limit:]
             return tail.decode("utf-8", "replace")
-    except (urllib.error.URLError, TimeoutError, ConnectionError):
+    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
         return None
 
 def paginate(path, query=None):
@@ -111,11 +115,11 @@ def paginate(path, query=None):
         page += 1
 
 def cursor_pages(path, query=None):
-    """List an endpoint that rejects page numbers, such as Dependabot alerts. A 404 is an empty list."""
+    """List an endpoint that rejects page numbers, such as Dependabot alerts."""
     query={**(query or {}),"per_page":100}
     while True:
-        batch,link=_call(path,query,missing_ok=True)
-        yield from batch or []
+        batch,link=_call(path,query)
+        yield from batch
         following=re.search(r'<([^>]+)>;\s*rel="next"',link)
         if not following:
             return
@@ -132,11 +136,11 @@ def public_repo(repo):
             repo.get("name") not in EXCLUDED)
 
 def project_index():
-    return {p["repo"]:p for p in load("catalog/projects.yaml")}
+    return {p["repo"]:p for p in load("catalog/projects.json")}
 
 def check_catalog():
-    projects=load("catalog/projects.yaml")
-    taxonomy=load("catalog/taxonomy.yaml")
+    projects=load("catalog/projects.json")
+    taxonomy=load("catalog/taxonomy.json")
     seen=set()
     for p in projects:
         if set(p)!={"repo","category","maturity","featured","summary","technologies","docs"}:
@@ -155,7 +159,7 @@ def check_catalog():
             u=urllib.parse.urlparse(p["docs"])
             if u.scheme!="https" or not u.hostname or u.username or u.password:
                 raise ValueError(f"Invalid docs URL: {n}")
-    check_policy(load("catalog/maintenance.yaml"), {p["repo"] for p in projects})
+    check_policy(load("catalog/maintenance.json"), {p["repo"] for p in projects})
     return projects,taxonomy
 
 POLICY_FIELDS={"repositories","bot_accounts","agent"}

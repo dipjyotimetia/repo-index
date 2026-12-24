@@ -1,5 +1,5 @@
 """Run offline validation, validate links against the public metadata snapshot."""
-from common import ROOT, check_catalog, load, OWNER
+from common import check_catalog, load
 import re
 
 def main():
@@ -10,7 +10,7 @@ def main():
     for n,meta in snapshot["repositories"].items():
         if set(meta)!={"repo_id","language","topics","license","archived","latest_release","release_status"} or not re.fullmatch(r"\d+",meta["repo_id"]):
             raise ValueError(f"Invalid public metadata: {n}")
-        if meta["release_status"] not in {"available","none","unknown"} or (meta["release_status"]=="available")!=bool(meta["latest_release"]):
+        if meta["release_status"] not in {"available","none"} or (meta["release_status"]=="available")!=bool(meta["latest_release"]):
             raise ValueError(f"Invalid release evidence: {n}")
     for p in projects:
         if p["featured"] and p["maturity"]=="unreviewed":

@@ -4,6 +4,7 @@ write it. The current directory holds the patched code; you may only read. Every
 
 Reject the patch if any of these is true:
 - it does not address the failure shown in the evidence, or only hides it;
+- it narrows what the build or tests cover, for example through a test runner or compiler setting;
 - it weakens a test, assertion, type, security check or error path;
 - it changes behaviour beyond what the new dependency version requires;
 - it undoes the update, touches unrelated code, or adds network, process or credential access;

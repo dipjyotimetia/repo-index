@@ -1,9 +1,12 @@
 """Isolated target checkout and the deterministic rules every agent patch must pass."""
 import fnmatch
+import json
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path, PurePosixPath
+from advisories import go_directives
 from common import OWNER
 
 def bun_script(name):
@@ -35,7 +38,7 @@ DENIED = (".github/*", ".git*", "*/.git*", ".claude/*", "*/.claude/*", ".codex/*
           # Scanner configuration: editing it would hide a finding instead of fixing it.
           ".trivyignore*", "*/.trivyignore*", ".semgrepignore", ".snyk", "*/.snyk", "osv-scanner.toml", "*/osv-scanner.toml", ".golangci.*", "*/.golangci.*")
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec|e2e)/|_test\.go$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)test_[^/]*\.py$|(Test|Tests|IT)\.(java|kt)$")
-SKIP_MARKER = re.compile(r"\bt\.Skip(f|Now)?\(|\b(it|test|describe)\.(skip|todo|only)\b|\bx(it|describe)\(|@(Disabled|Ignore)\b|pytest\.(mark\.)?(skip|xfail)|unittest\.skip|//nolint|eslint-disable|@ts-(ignore|nocheck|expect-error)|noqa|codeql\[|lgtm\s*\[|#\s*nosec|nosemgrep|NOSONAR|trivy:ignore|@SuppressWarnings")
+SKIP_MARKER = re.compile(r"\bt\.Skip(f|Now)?\(|\b(it|test|describe)\.(skip|todo|only)\b|\bx(it|describe)\(|@(Disabled|Ignore)\b|pytest\.(mark\.)?(skip|xfail)|unittest\.skip|//nolint|eslint-disable|@ts-(ignore|nocheck|expect-error)|noqa|codeql\[|lgtm\s*\[|#\s*nosec|nosemgrep|NOSONAR|trivy:ignore|@SuppressWarnings|^\+\s*//\s*(go:build|\+build)\b")
 
 JS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 SOURCES = {"go": (".go",), "npm": JS, "bun": JS, "uv": (".py",)}
@@ -102,8 +105,88 @@ class Tree:
 def denied(path):
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in DENIED)
 
-def inspect(tree, limits, base=None):
-    """Raise PolicyViolation unless every staged change is acceptable; return changed paths."""
+# --- manifests --------------------------------------------------------------
+
+NPM_DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions")
+# Every other field, such as scripts, can change what the build and tests cover.
+NPM_EDITABLE = {*NPM_DEPENDENCIES, "peerDependenciesMeta", "engines"}
+UV_PROJECT = {"dependencies", "optional-dependencies", "requires-python"}
+UV_TOOL = {"constraint-dependencies", "override-dependencies", "dev-dependencies"}
+GRADLE_SOURCE = re.compile(r"\b(maven|ivy|flatDir)\s*[({]|\bmavenLocal\b|\bincludeBuild\b|ignoreFailures|\benabled\s*=\s*false|\bexcludeTests?Matching\b")
+
+def flatten(value, prefix=()):
+    """Leaves of nested objects as {path: value}."""
+    if not isinstance(value, dict):
+        return {prefix: value}
+    return {k: v for name, child in value.items() for k, v in flatten(child, (*prefix, name)).items()}
+
+def _npm(text):
+    data = json.loads(text)
+    return {k: v for k, v in data.items() if k not in NPM_EDITABLE}, flatten({k: data[k] for k in NPM_DEPENDENCIES if k in data})
+
+def _uv(text):
+    data = tomllib.loads(text)
+    project, uv = data.get("project", {}), data.get("tool", {}).get("uv", {})
+    fixed = {**data, "project": {k: v for k, v in project.items() if k not in UV_PROJECT}, "dependency-groups": None,
+             "tool": {**data.get("tool", {}), "uv": {k: v for k, v in uv.items() if k not in UV_TOOL}}}
+    lists = {("project",): project.get("dependencies", []), **{("extra", k): v for k, v in project.get("optional-dependencies", {}).items()},
+             **{("group", k): v for k, v in data.get("dependency-groups", {}).items()}, **{(k,): uv.get(k, []) for k in UV_TOOL}}
+    found = {}
+    for place, items in lists.items():
+        for item in items:
+            if isinstance(item, str):
+                name, rest = re.match(r"\s*([\w.-]*)(.*)", item, re.S).groups()
+                # One name can appear twice with different environment markers.
+                key = (*place, re.sub(r"[-_.]+", "-", name).lower())
+                found[key] = " ".join(filter(None, [found.get(key), "".join(rest.split())]))
+    return fixed, found
+
+def _go(text):
+    rows = list(go_directives(text))
+    return [r for r in rows if r[0] in {"replace", "exclude", "module"}], {(r[1],): r[2] for r in rows if r[0] == "require"}
+
+READERS = {"go.mod": _go, "package.json": _npm, "pyproject.toml": _uv}
+
+def registry(spec):
+    """Whether an npm or Python requirement can only resolve through the configured registry."""
+    # URLs, git, file and alias specs contain a colon; user/repo shorthand a slash; Python direct references an @.
+    return isinstance(spec, str) and (spec.startswith(("workspace:", "catalog:")) or not re.search(r"[:/@]", spec))
+
+def check_manifest(path, base, before, after, authored):
+    """Reject manifest edits that change the build, the package source or the update itself. Arguments are blobs or None."""
+    name = PurePosixPath(path).name
+    texts = [None if blob is None else blob.decode("utf-8", "replace") for blob in (base, before, after)]
+    if name not in READERS:
+        lines = [set(filter(None, (" ".join(line.split()) for line in (text or "").splitlines()))) for text in texts]
+        if any(GRADLE_SOURCE.search(line) for line in lines[2] - lines[1]):
+            raise PolicyViolation(f"changes package sources or disables checks in {path}")
+        if base is not None and (lines[0] - lines[1]) & lines[2]:
+            raise PolicyViolation(f"reverts the dependency update in {path}")
+        return
+    empty = {"go.mod": "", "package.json": "{}", "pyproject.toml": ""}[name]
+    try:
+        (_, old), (fixed, head), (changed, new) = (READERS[name](empty if text is None else text) for text in texts)
+    except (ValueError, TypeError, AttributeError, IndexError):
+        raise PolicyViolation(f"leaves a manifest that cannot be checked: {path}") from None
+    if fixed != changed:
+        raise PolicyViolation(f"changes more than dependency versions in {path}")
+    if name != "go.mod" and any(not registry(spec) for key, spec in new.items() if head.get(key) != spec):
+        raise PolicyViolation(f"takes a dependency from outside the registry in {path}")
+    for key in old.keys() | head.keys() if base is not None else ():
+        # A tool such as `go mod tidy` may drop an unused requirement; an agent may not.
+        if old.get(key) != head.get(key) and new.get(key) == old.get(key) and (key in new or authored):
+            raise PolicyViolation(f"reverts the dependency update in {path}")
+
+def test_lines(blob):
+    """Number of lines that are neither blank nor a comment."""
+    lines = (line.strip() for line in (blob or b"").decode("utf-8", "replace").splitlines())
+    return sum(bool(line) and not line.startswith(("//", "#", "/*", "*")) for line in lines)
+
+def inspect(tree, limits, base=None, authored=False):
+    """Raise PolicyViolation unless every staged change is acceptable; return changed paths.
+
+    `authored` marks a patch straight from an agent, before any tool refreshed the lockfiles.
+    """
     tree.stage()
     changes = tree.changes()
     if len(changes) > limits["max_changed_files"]:
@@ -115,10 +198,13 @@ def inspect(tree, limits, base=None):
             raise PolicyViolation(f"touches an executable, symlink or submodule: {path}")
         if status == "D" and (TEST_PATH.search(path) or PurePosixPath(path).name in MANIFESTS | GENERATED):
             raise PolicyViolation(f"deletes a test, manifest or lockfile: {path}")
-        if base and PurePosixPath(path).name in MANIFESTS:
-            before = tree.blob(base, path)
-            if before is not None and before != tree.blob("HEAD", path) and before == tree.blob("", path):
-                raise PolicyViolation(f"reverts the dependency update in {path}")
+        name = PurePosixPath(path).name
+        if authored and name in GENERATED:
+            raise PolicyViolation(f"edits a lockfile by hand: {path}")
+        if name in MANIFESTS | {"settings.gradle", "settings.gradle.kts"}:
+            check_manifest(path, tree.blob(base, path) if base else None, tree.blob("HEAD", path), tree.blob("", path), authored)
+        if TEST_PATH.search(path) and name not in MANIFESTS | GENERATED and test_lines(tree.blob("", path)) < test_lines(tree.blob("HEAD", path)):
+            raise PolicyViolation(f"removes lines from a test: {path}")
     lines = 0
     for row in filter(None, tree.git("diff", "--cached", "--numstat", "-z", "--no-renames", "HEAD").decode("utf-8", "surrogateescape").split("\0")):
         added, removed, path = row.split("\t", 2)

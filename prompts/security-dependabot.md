@@ -19,8 +19,8 @@ out how it gets installed, then take the first option that works:
 If the new version changes an API that this code uses, make the smallest source change that adapts to it.
 A major upgrade is acceptable only if no patched version exists on the current major; say so in human_action.
 
-Do not: hand-edit lockfiles, upgrade unrelated dependencies, remove a dependency, use git or URL
-versions, refactor, weaken tests, suppress linters, or change CI, agent instructions or repository
+Do not: hand-edit lockfiles, change manifest scripts or tool settings, upgrade unrelated dependencies,
+remove a dependency, use git or URL versions or `replace`, refactor, shorten or weaken tests, suppress linters, or change CI, agent instructions or repository
 settings. Such patches are discarded automatically.
 
 Answer in plain English sentences, without markup:

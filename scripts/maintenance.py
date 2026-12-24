@@ -49,8 +49,11 @@ def observe(policy):
     for name in policy["repositories"]:
         path=f"repos/{OWNER}/{name}"
         try:
-            if not public_repo(api(path)):
+            info=api(path)
+            if not public_repo(info):
                 raise ValueError("Not a public owned non-fork repository")
+            if info.get("archived"):
+                continue # Read-only: nothing can be pushed or merged there.
             for pr in paginate(path+"/pulls",{"state":"open"}):
                 if pr.get("user",{}).get("login") not in policy["bot_accounts"]:
                     continue
@@ -73,7 +76,7 @@ def observe(policy):
 
 def main():
     check_catalog()
-    result,errors=observe(load("catalog/maintenance.yaml"))
+    result,errors=observe(load("catalog/maintenance.json"))
     print(json.dumps({"results":result,"errors":errors},indent=2))
     return 1 if errors else 0
 
