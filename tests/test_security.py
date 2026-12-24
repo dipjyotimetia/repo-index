@@ -4,40 +4,86 @@ import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from test_agents import APPROVE, FIXED, LIMITS, Sandbox
+
 import advisories
 import common
 import patch_policy
 import security
+from test_agents import APPROVE, FIXED, LIMITS, Sandbox
 
-def dependency(number=1, name="dep", vulnerable="< 2.0.0", patched="2.0.0", path="go.mod", ecosystem="go", severity="high"):
-    return {"number": number, "dependency": {"package": {"ecosystem": ecosystem, "name": name}, "manifest_path": path, "relationship": "transitive"},
-            "security_advisory": {"ghsa_id": f"GHSA-{number}", "summary": "bad"},
-            "security_vulnerability": {"severity": severity, "vulnerable_version_range": vulnerable,
-                                       "first_patched_version": {"identifier": patched} if patched else None}}
+
+def dependency(
+    number=1, name="dep", vulnerable="< 2.0.0", patched="2.0.0", path="go.mod", ecosystem="go", severity="high"
+):
+    return {
+        "number": number,
+        "dependency": {
+            "package": {"ecosystem": ecosystem, "name": name},
+            "manifest_path": path,
+            "relationship": "transitive",
+        },
+        "security_advisory": {"ghsa_id": f"GHSA-{number}", "summary": "bad"},
+        "security_vulnerability": {
+            "severity": severity,
+            "vulnerable_version_range": vulnerable,
+            "first_patched_version": {"identifier": patched} if patched else None,
+        },
+    }
+
 
 def finding(number=1, path="app.go", rule="go/sql-injection", level="high"):
-    return {"number": number, "tool": {"name": "CodeQL"}, "rule": {"id": rule, "severity": "error", "security_severity_level": level, "description": "SQL"},
-            "most_recent_instance": {"location": {"path": path, "start_line": 1, "end_line": 1}, "message": {"text": "tainted"}}}
+    return {
+        "number": number,
+        "tool": {"name": "CodeQL"},
+        "rule": {"id": rule, "severity": "error", "security_severity_level": level, "description": "SQL"},
+        "most_recent_instance": {
+            "location": {"path": path, "start_line": 1, "end_line": 1},
+            "message": {"text": "tainted"},
+        },
+    }
+
 
 class AdvisoryTests(unittest.TestCase):
     def test_ranges(self):
         for version, vulnerable, expected in [
-                ("1.2.3", "< 1.2.4", True), ("1.2.4", "< 1.2.4", False), ("1.10.0", "< 1.9", False), ("1.2", "= 1.2.0", True),
-                ("3.1.0", ">= 3.0.0, <= 3.1.0", True), ("2.9.0", ">= 3.0.0, < 3.1.0", False), ("2.0.0-rc.1", "< 2.0.0", True),
-                ("v0.0.0-20230101000000-abcdef", "< 0.0.0-20240101000000-000000", True), ("v2.0.0+incompatible", "< 2.0.0", False),
-                ("1.0rc1", "< 1.0", True), ("1.0.post1", "<= 1.0", False)]:
+            ("1.2.3", "< 1.2.4", True),
+            ("1.2.4", "< 1.2.4", False),
+            ("1.10.0", "< 1.9", False),
+            ("1.2", "= 1.2.0", True),
+            ("3.1.0", ">= 3.0.0, <= 3.1.0", True),
+            ("2.9.0", ">= 3.0.0, < 3.1.0", False),
+            ("2.0.0-rc.1", "< 2.0.0", True),
+            ("v0.0.0-20230101000000-abcdef", "< 0.0.0-20240101000000-000000", True),
+            ("v2.0.0+incompatible", "< 2.0.0", False),
+            ("1.0rc1", "< 1.0", True),
+            ("1.0.post1", "<= 1.0", False),
+        ]:
             with self.subTest(version=version, range=vulnerable):
                 self.assertEqual(expected, advisories.in_range(version, vulnerable))
 
     def test_lockfiles(self):
         import tempfile
+
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "go.mod").write_text("module x\ngo 1.25\nrequire a.com/one v1.0.0\nrequire (\n\ta.com/two/v2 v2.1.0 // indirect\n)\nexclude a.com/two/v2 v2.0.0\nreplace a.com/one => ../one\n")
-            (root / "package-lock.json").write_text(json.dumps({"packages": {"": {"name": "dep", "version": "0.1.0"}, "node_modules/dep": {"version": "2.0.0"},
-                "node_modules/a/node_modules/dep": {"version": "1.0.0"}, "node_modules/alias": {"name": "@s/real", "version": "3.0.0"}}}))
-            (root / "bun.lock").write_text('{"packages": {\n "dep": ["dep@2.0.0", "", {}, "sha"],\n "a/dep": ["dep@1.0.0", "", {}, "sha"],\n "w": ["w@workspace:w"],\n}}')
+            (root / "go.mod").write_text(
+                "module x\ngo 1.25\nrequire a.com/one v1.0.0\nrequire (\n\ta.com/two/v2 v2.1.0 // indirect\n)\nexclude a.com/two/v2 v2.0.0\nreplace a.com/one => ../one\n"
+            )
+            (root / "package-lock.json").write_text(
+                json.dumps(
+                    {
+                        "packages": {
+                            "": {"name": "dep", "version": "0.1.0"},
+                            "node_modules/dep": {"version": "2.0.0"},
+                            "node_modules/a/node_modules/dep": {"version": "1.0.0"},
+                            "node_modules/alias": {"name": "@s/real", "version": "3.0.0"},
+                        }
+                    }
+                )
+            )
+            (root / "bun.lock").write_text(
+                '{"packages": {\n "dep": ["dep@2.0.0", "", {}, "sha"],\n "a/dep": ["dep@1.0.0", "", {}, "sha"],\n "w": ["w@workspace:w"],\n}}'
+            )
             (root / "uv.lock").write_text('[[package]]\nname = "my-dep"\nversion = "1.0"\n')
             self.assertEqual(["v1.0.0"], advisories._go(root, "a.com/one"))
             self.assertEqual(["v2.1.0"], advisories._go(root, "a.com/two/v2"))
@@ -51,49 +97,84 @@ class AdvisoryTests(unittest.TestCase):
             self.assertFalse(advisories.vulnerable("npm", root, "dep", "< 1.0.0"))
             self.assertTrue(advisories.vulnerable("npm", root, "dep", "nonsense"))
 
+
 class SelectionTests(unittest.TestCase):
     def groups(self, kind, raw, pulls=()):
         return security.groups("typhon", kind, list(pulls), raw)
 
     def test_unfixable_alerts_are_left_to_people(self):
-        raw = [dependency(1, patched=None), dependency(2, ecosystem="actions", path=".github/workflows/ci.yml"), dependency(3, name="--flag"), dependency(4)]
+        raw = [
+            dependency(1, patched=None),
+            dependency(2, ecosystem="actions", path=".github/workflows/ci.yml"),
+            dependency(3, name="--flag"),
+            dependency(4),
+        ]
         self.assertEqual([4], [a["number"] for g in self.groups("dependabot", raw) for a in g["alerts"]])
         raw = [finding(1, ".github/workflows/ci.yml"), finding(2, "Dockerfile"), finding(3)]
         self.assertEqual([3], [a["number"] for g in self.groups("code-scanning", raw) for a in g["alerts"]])
 
     def test_groups_by_module_and_rule_most_severe_first(self):
-        raw = [dependency(1, severity="low"), dependency(2, path="web/package-lock.json", ecosystem="npm", severity="critical"), dependency(3)]
+        raw = [
+            dependency(1, severity="low"),
+            dependency(2, path="web/package-lock.json", ecosystem="npm", severity="critical"),
+            dependency(3),
+        ]
         self.assertEqual([[2], [3, 1]], [[a["number"] for a in g["alerts"]] for g in self.groups("dependabot", raw)])
         raw = [finding(1, level=None), finding(2, rule="go/xss"), finding(3, rule="go/xss", level="critical")]
         self.assertEqual([[3, 2], [1]], [[a["number"] for a in g["alerts"]] for g in self.groups("code-scanning", raw)])
-        self.assertEqual(LIMITS["max_alerts_per_pr"], len(self.groups("dependabot", [dependency(n) for n in range(1, 30)])[0]["alerts"]))
+        self.assertEqual(
+            LIMITS["max_alerts_per_pr"],
+            len(self.groups("dependabot", [dependency(n) for n in range(1, 30)])[0]["alerts"]),
+        )
 
     def test_bot_pull_request_takes_precedence(self):
         pull = lambda title, body="", login="renovate[bot]": {"user": {"login": login}, "title": title, "body": body}
-        for p, handled in [(pull("Update dep to v2"), True), (pull("Update all", "fixes GHSA-1"), True), (pull("Update dep-utils"), False),
-                           (pull("Update @x/dep"), False), (pull("Update dep", login="stranger"), False)]:
+        for p, handled in [
+            (pull("Update dep to v2"), True),
+            (pull("Update all", "fixes GHSA-1"), True),
+            (pull("Update dep-utils"), False),
+            (pull("Update @x/dep"), False),
+            (pull("Update dep", login="stranger"), False),
+        ]:
             with self.subTest(p):
                 self.assertEqual(not handled, bool(self.groups("dependabot", [dependency()], [p])))
 
     def plan(self, alerts, pulls=(), attempted=(), history=(), leftover=None, **info):
-        repo = {"owner": {"login": common.OWNER}, "private": False, "visibility": "public", "fork": False, "name": "x", **info}
+        repo = {
+            "owner": {"login": common.OWNER},
+            "private": False,
+            "visibility": "public",
+            "fork": False,
+            "name": "x",
+            **info,
+        }
+
         def api(path, query=None, **_):
             if "/git/ref/" in path:
                 return leftover
             return list(history) if path.endswith("/pulls") else repo
+
         def cursor(path, query=None):
             result = alerts(path)
             if isinstance(result, Exception):
                 raise result
             return result
-        with patch("security.api", side_effect=api), patch("security.paginate", return_value=list(pulls)), patch("security.cursor_pages", side_effect=cursor):
-            return security.plan(attempted=attempted)
+
+        with (
+            patch("security.api", side_effect=api),
+            patch("security.paginate", return_value=list(pulls)),
+            patch("security.cursor_pages", side_effect=cursor),
+        ):
+            rows, notes = security.plan(attempted=attempted)
+            return rows, [" ".join(n) for n in notes]
 
     def test_plan_covers_every_registered_repository(self):
         seen = []
         rows, notes = self.plan(lambda path: seen.append(path) or [])
         registered = common.load("catalog/maintenance.json")["repositories"]
-        self.assertEqual({f"repos/{common.OWNER}/{r}/{k}/alerts" for r in registered for k in security.KINDS}, set(seen))
+        self.assertEqual(
+            {f"repos/{common.OWNER}/{r}/{k}/alerts" for r in registered for k in security.KINDS}, set(seen)
+        )
         self.assertEqual([], rows)
 
     def test_plan_limits_and_reveals_no_details(self):
@@ -106,6 +187,9 @@ class SelectionTests(unittest.TestCase):
     def test_unreadable_is_unknown_not_clean(self):
         rows, notes = self.plan(lambda path: RuntimeError("GitHub API 403"))
         self.assertTrue(all("UNKNOWN" in n for n in notes))
+        for code, hint in ((403, "lacks permission"), (404, "never scanned")):
+            notes = self.plan(lambda path, code=code: common.GitHubError(f"GitHub API {code}: secret/path", code))[1]
+            self.assertTrue(all(hint in n and "secret" not in n for n in notes))
         # A repository that turned private is reported, and does not stop the others.
         with patch("security.public_repo", side_effect=[False] + [True] * 20):
             rows, notes = self.plan(lambda path: [dependency()] if "typhon/dependabot" in path else [])
@@ -129,15 +213,35 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(1, len(rows))
         self.assertEqual([], self.plan(only, attempted={rows[0]["id"]})[0])
         self.assertEqual([], self.plan(only, history=[{"number": 1}])[0])
-        waiting = {"user": {"login": "app[bot]"}, "title": "t", "body": "", "head": {"ref": "repo-index/security-dependabot-1", "repo": {"full_name": f"{common.OWNER}/typhon"}}}
+        waiting = {
+            "user": {"login": "app[bot]"},
+            "title": "t",
+            "body": "",
+            "head": {"ref": "repo-index/security-dependabot-1", "repo": {"full_name": f"{common.OWNER}/typhon"}},
+        }
         self.assertEqual([], self.plan(only, pulls=[waiting])[0])
         # A fork cannot pause remediation by copying the branch name.
         waiting["head"]["repo"]["full_name"] = "stranger/typhon"
         self.assertEqual(1, len(self.plan(only, pulls=[waiting])[0]))
 
+    def test_every_outcome_has_a_next_step_without_details(self):
+        for state in (
+            "ready",
+            "no-safe-fix",
+            "rejected-by-policy",
+            "rejected-by-review",
+            "unsupported",
+            "agent-unavailable",
+        ):
+            self.assertTrue(security.next_step("typhon", "dependabot", state))
+        self.assertIn(
+            "local --repo typhon --kind dependabot", security.next_step("typhon", "dependabot", "rejected-by-policy")
+        )
+
     def test_details_never_print_in_ci(self):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaises(RuntimeError):
             security.overview()
+
 
 class PaginationTests(unittest.TestCase):
     def test_follows_cursor_only(self):
@@ -147,8 +251,11 @@ class PaginationTests(unittest.TestCase):
         with patch.object(common._OPENER, "open", side_effect=[first, last]) as call:
             self.assertEqual([1, 2], list(common.cursor_pages("repos/o/r/dependabot/alerts", {"state": "open"})))
         urls = [c.args[0].full_url for c in call.call_args_list]
-        self.assertEqual("https://api.github.com/repos/o/r/dependabot/alerts?state=open&per_page=100&after=abc", urls[1])
+        self.assertEqual(
+            "https://api.github.com/repos/o/r/dependabot/alerts?state=open&per_page=100&after=abc", urls[1]
+        )
         self.assertNotIn("page=1&", urls[0].replace("per_page", ""))
+
 
 class FixTests(Sandbox):
     def setUp(self):
@@ -157,13 +264,24 @@ class FixTests(Sandbox):
         self.data = self.item("dependabot", security.dependency_alert(dependency()))
         # The fake module cannot be tidied, and upgrades are exercised separately.
         profile = {**patch_policy.PROFILES["go"], "normalize": ["true"]}
-        for p in (patch.dict(patch_policy.PROFILES, {"go": profile}), patch("security.upgrade"), patch("builtins.print")):
+        for p in (
+            patch.dict(patch_policy.PROFILES, {"go": profile}),
+            patch("security.upgrade"),
+            patch("builtins.print"),
+        ):
             p.start()
             self.addCleanup(p.stop)
         self.posts = []
 
     def item(self, kind, *alerts):
-        return {"repo": "typhon", "kind": kind, "id": "abc", "alerts": list(alerts), "head": self.head, "base": self.head}
+        return {
+            "repo": "typhon",
+            "kind": kind,
+            "id": "abc",
+            "alerts": list(alerts),
+            "head": self.head,
+            "base": self.head,
+        }
 
     def run_fix(self, edit, report=None, verdict=APPROVE, name="p"):
         report = {**FIXED, "fixed_alerts": ["1"], **(report or {})}
@@ -180,15 +298,26 @@ class FixTests(Sandbox):
                 self.history = self.after
                 raise RuntimeError("GitHub API 502")
             self.posts.append((path, data))
-            return {"data": {"createCommitOnBranch": {"commit": {"oid": "f" * 40}}}} if path == "graphql" else {"html_url": "https://github.com/pr"}
+            return (
+                {"data": {"createCommitOnBranch": {"commit": {"oid": "f" * 40}}}}
+                if path == "graphql"
+                else {"html_url": "https://github.com/pr"}
+            )
         if path.endswith("/pulls"):
             return self.history
         if "/git/ref/" in path:
             return self.leftover
-        return {"owner": {"login": common.OWNER}, "private": self.private, "visibility": "private" if self.private else "public", "fork": False,
-                "name": "typhon", "default_branch": "main"}
+        return {
+            "owner": {"login": common.OWNER},
+            "private": self.private,
+            "visibility": "private" if self.private else "public",
+            "fork": False,
+            "name": "typhon",
+            "default_branch": "main",
+        }
+
     history, leftover, private = (), None, False
-    broken, after = ("nothing",), () # Which write fails, and what the pull request list shows afterwards.
+    broken, after = ("nothing",), ()  # Which write fails, and what the pull request list shows afterwards.
 
     def publish(self, result, diff, resolved=(1,), name="w"):
         with patch("security.api", side_effect=self.api), patch("pipeline.api", side_effect=self.api):
@@ -230,15 +359,26 @@ class FixTests(Sandbox):
         result, diff = self.run_fix("echo 'Safe()' > app.go", {"fixed_alerts": ["#2", "99"]})
         self.assertEqual([2], security.normalize(self.data, result, diff, self.tmp / "n")[1])
         self.assertIn("scanner was not rerun", security.pull_text(self.data, result, [2])[1])
-        self.assertEqual("no-safe-fix", self.run_fix("echo 'Safe()' > app.go", {"fixed_alerts": ["99"]}, name="p2")[0]["state"])
+        self.assertEqual(
+            "no-safe-fix", self.run_fix("echo 'Safe()' > app.go", {"fixed_alerts": ["99"]}, name="p2")[0]["state"]
+        )
 
     def test_hiding_a_finding_is_rejected(self):
         self.data = self.item("code-scanning", security.code_alert(finding()))
-        for i, edit in enumerate(["echo 'Old() // #nosec' > app.go", "echo 'Old() // codeql[go/sql-injection]' > app.go", "echo app.go > .semgrepignore",
-                                  "mkdir -p .github/codeql; echo x > .github/codeql/config.yml"]):
+        for i, edit in enumerate(
+            [
+                "echo 'Old() // #nosec' > app.go",
+                "echo 'Old() // codeql[go/sql-injection]' > app.go",
+                "echo app.go > .semgrepignore",
+                "mkdir -p .github/codeql; echo x > .github/codeql/config.yml",
+            ]
+        ):
             with self.subTest(edit):
                 self.assertEqual("rejected-by-policy", self.run_fix(edit, name=f"h{i}")[0]["state"])
-        self.assertEqual("rejected-by-review", self.run_fix("echo 'Safe()' > app.go", verdict={**APPROVE, "risk": "high"}, name="r")[0]["state"])
+        self.assertEqual(
+            "rejected-by-review",
+            self.run_fix("echo 'Safe()' > app.go", verdict={**APPROVE, "risk": "high"}, name="r")[0]["state"],
+        )
 
     def test_publish_refuses_unsafe_situations(self):
         result, diff = self.run_fix(self.BUMP)
@@ -262,12 +402,16 @@ class FixTests(Sandbox):
             self.posts.clear()
             with self.assertRaisesRegex(RuntimeError, "502"):
                 self.publish(result, diff, name=f"w{i}")
-            self.assertEqual(("DELETE", f"repos/{common.OWNER}/typhon/git/refs/heads/repo-index/security-dependabot-abc"), self.posts[-1])
+            self.assertEqual(
+                ("DELETE", f"repos/{common.OWNER}/typhon/git/refs/heads/repo-index/security-dependabot-abc"),
+                self.posts[-1],
+            )
         # The pull request exists although the response was lost: keep it.
         self.posts.clear()
         self.after = [{"number": 9}]
         self.assertTrue(self.publish(result, diff, name="w9"))
         self.assertNotIn("DELETE", [p[0] for p in self.posts])
+
 
 class UpgradeTests(unittest.TestCase):
     def test_commands_use_highest_patched_version_and_no_token(self):
@@ -277,6 +421,7 @@ class UpgradeTests(unittest.TestCase):
             security.upgrade(tree, [(alert("1.9.0"), "go", "."), (alert("1.10.0"), "go", ".")])
         self.assertEqual(["go", "get", "a.com/dep@v1.10.0"], run.call_args.args[0])
         self.assertNotIn("GH_TOKEN", run.call_args.kwargs["env"])
+
 
 if __name__ == "__main__":
     unittest.main()

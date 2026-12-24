@@ -7,6 +7,9 @@ outputs:
   verdict:
     description: "'failed' when the fix itself did not hold up; empty after success or a runner problem"
     value: ${{ steps.normalize.outputs.verdict || steps.test.outputs.verdict }}
+  failed:
+    description: What did not hold up. Set for repairs only, because it could name a file behind a security alert
+    value: ${{ steps.normalize.outputs.failed || steps.test.outputs.failed }}
 runs:
   using: composite
   steps:

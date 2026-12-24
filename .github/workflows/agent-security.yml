@@ -47,6 +47,22 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+      # Before any agent runs, so a missing setting costs no subscription usage.
+      - uses: ./.github/actions/check-app
+        with:
+          app: Reader
+          variable: AGENT_READER_APP_CLIENT_ID
+          client-id: ${{ vars.AGENT_READER_APP_CLIENT_ID }}
+          secret: AGENT_READER_APP_PRIVATE_KEY
+          has-key: ${{ secrets.AGENT_READER_APP_PRIVATE_KEY != '' }}
+      - if: env.MODE == 'live'
+        uses: ./.github/actions/check-app
+        with:
+          app: Writer
+          variable: AGENT_APP_CLIENT_ID
+          client-id: ${{ vars.AGENT_APP_CLIENT_ID }}
+          secret: AGENT_APP_PRIVATE_KEY
+          has-key: ${{ secrets.AGENT_APP_PRIVATE_KEY != '' }}
       - name: Read-only token for alerts
         id: reader
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -69,7 +85,7 @@ jobs:
           GH_TOKEN: ${{ steps.reader.outputs.token }}
           ONLY_REPO: ${{ inputs.repo }}
           ONLY_KIND: ${{ inputs.kind != 'all' && inputs.kind || '' }}
-        run: python scripts/security.py plan --attempted "$RUNNER_TEMP/attempted" ${ONLY_REPO:+--repo "$ONLY_REPO"} ${ONLY_KIND:+--kind "$ONLY_KIND"}
+        run: python scripts/security.py plan --mode "$MODE" --attempted "$RUNNER_TEMP/attempted" ${ONLY_REPO:+--repo "$ONLY_REPO"} ${ONLY_KIND:+--kind "$ONLY_KIND"}
   fix:
     needs: plan
     if: needs.plan.outputs.count != '0'

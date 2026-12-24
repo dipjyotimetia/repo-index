@@ -1,0 +1,5 @@
+# Linters that CI runs. Regenerate tools/requirements.txt with:
+#   uv pip compile --universal --generate-hashes tools/requirements.in -o tools/requirements.txt
+actionlint-py==1.7.12.25
+ruff==0.16.9
+shellcheck-py==0.12.0.1
