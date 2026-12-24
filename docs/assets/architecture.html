@@ -1,0 +1,99 @@
+<!doctype html>
+<!-- Source of architecture.gif. Open it to preview; render with scripts/render_architecture.cjs. -->
+<html lang="en"><meta charset="utf-8"><title>How repo-index works</title>
+<style>
+body{margin:0;background:#0c121b}
+svg{display:block;width:1200px;height:660px;font-family:Inter,system-ui,sans-serif}
+.node rect{fill:#131e2b;stroke:#2c3d50;stroke-width:1.5}
+.node text{text-anchor:middle;fill:#e8eef6;font-size:18px;font-weight:600}
+.node .sub{fill:#aab9cc;font-size:14px;font-weight:400}
+.node.on rect{fill:#17342f;stroke:#82e5cb;stroke-width:2.5}
+.node.on .sub{fill:#d3e6e1}
+.edge{fill:none;stroke:#3d5268;stroke-width:2}
+.edge.on{stroke:#82e5cb;stroke-width:2.5}
+.frame{fill:none;stroke:#2c3d50;stroke-width:1.5;stroke-dasharray:5 5}
+.label{fill:#aab9cc;font-size:15px}
+</style>
+<svg viewBox="0 0 1200 660" id="s">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#3d5268"/></marker>
+<marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="#82e5cb"/></marker></defs>
+<text x="40" y="54" fill="#e8eef6" font-size="28" font-weight="700">How repo-index works</text>
+<text id="cap" x="40" y="90" fill="#82e5cb" font-size="19" font-weight="500"></text>
+</svg>
+<script>
+const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('s')
+const add = (tag, attrs, text, parent = svg) => {
+  const el = document.createElementNS(NS, tag)
+  for (const k in attrs) el.setAttribute(k, attrs[k])
+  if (text) el.textContent = text
+  return parent.appendChild(el)
+}
+// id: [x, y, width, height, title, ...lines]
+const N = {
+  catalog: [40, 130, 230, 90, 'Catalogue', 'hand-picked projects'],
+  refresh: [340, 130, 230, 90, 'Refresh', 'public GitHub data, weekly'],
+  merge1: [640, 130, 230, 90, 'You merge', 'generated changes in a PR'],
+  site: [940, 130, 220, 90, 'README + website', 'one source for both'],
+  failing: [40, 300, 230, 90, 'Failed updates', 'Renovate, Dependabot PRs'],
+  alerts: [40, 430, 230, 90, 'Security alerts', 'Dependabot, code scanning'],
+  plan: [345, 355, 125, 110, 'Plan', 'pick work,', 'read only'],
+  propose: [500, 355, 125, 110, 'Propose', 'AI writes a fix,', 'AI reviews it'],
+  verify: [655, 355, 125, 110, 'Verify', 'build and test,', 'no credentials'],
+  publish: [810, 355, 125, 110, 'Publish', 'write token,', 'runs no code'],
+  merge2: [1000, 355, 160, 110, 'You merge', 'review the PR in', 'the project repo'],
+}
+add('rect', {class: 'frame', x: 325, y: 300, width: 630, height: 220, rx: 14})
+add('text', {class: 'label', x: 345, y: 330}, 'Each job gets only the access it needs')
+add('text', {class: 'label', x: 345, y: 500}, 'Fixed rules check every patch: no CI edits, skipped tests or silenced findings')
+add('text', {class: 'label', x: 40, y: 280}, 'From the maintained repositories')
+// Edges are drawn as [from, to, path].
+const E = [
+  ['catalog', 'refresh', 'M270 175H338'], ['refresh', 'merge1', 'M570 175H638'], ['merge1', 'site', 'M870 175H938'],
+  ['failing', 'plan', 'M270 345H298Q306 345 306 353V387Q306 395 314 395H343'],
+  ['alerts', 'plan', 'M270 475H298Q306 475 306 467V433Q306 425 314 425H343'],
+  ['plan', 'propose', 'M470 410H498'], ['propose', 'verify', 'M625 410H653'], ['verify', 'publish', 'M780 410H808'], ['publish', 'merge2', 'M935 410H998'],
+].map(([from, to, d]) => ({from, to, el: add('path', {class: 'edge', d, 'marker-end': 'url(#a)'})}))
+const nodes = {}
+for (const [id, [x, y, w, h, title, ...lines]] of Object.entries(N)) {
+  const g = nodes[id] = add('g', {class: 'node'})
+  add('rect', {x, y, width: w, height: h, rx: 10}, '', g)
+  const top = y + h / 2 - lines.length * 10 + 5
+  add('text', {x: x + w / 2, y: top}, title, g)
+  lines.forEach((line, i) => add('text', {class: 'sub', x: x + w / 2, y: top + 25 + i * 19}, line, g))
+}
+add('text', {class: 'label', x: 40, y: 575}, 'AI steps run on a Claude or ChatGPT subscription, never a metered API key.')
+add('text', {class: 'label', x: 40, y: 603}, 'They are off until you enable them. Nothing is merged automatically.')
+const dot = add('circle', {r: 8, fill: '#f6c667', stroke: '#0c121b', 'stroke-width': 2})
+const FLOWS = [
+  ['1. A curated catalogue becomes the README and website', ['catalog', 'refresh', 'merge1', 'site']],
+  ['2. A failed dependency update gets a fix on its own pull request', ['failing', 'plan', 'propose', 'verify', 'publish', 'merge2']],
+  ['3. A security alert gets a fix in a new pull request', ['alerts', 'plan', 'propose', 'verify', 'publish', 'merge2']],
+]
+const bars = FLOWS.map((_, i) => add('rect', {x: 1040 + i * 42, y: 42, width: 34, height: 6, rx: 3}))
+const REST = 0.6, MOVE = 0.4, HOLD = 1.8
+const spans = FLOWS.map(([, path]) => (path.length - 1) * (REST + MOVE) + HOLD)
+window.DURATION = spans.reduce((a, b) => a + b)
+window.draw = t => {
+  let i = 0
+  while (t >= spans[i] && i < spans.length - 1) t -= spans[i++]
+  const [caption, path] = FLOWS[i]
+  document.getElementById('cap').textContent = caption
+  bars.forEach((bar, n) => bar.setAttribute('fill', n === i ? '#82e5cb' : '#2c3d50'))
+  const step = Math.min(Math.floor(t / (REST + MOVE)), path.length - 1)
+  const moving = step < path.length - 1 ? Math.max(0, (t - step * (REST + MOVE) - REST) / MOVE) : 0
+  for (const id in nodes) nodes[id].classList.toggle('on', path.slice(0, step + 1).includes(id))
+  for (const e of E) {
+    const at = path.indexOf(e.from), on = at >= 0 && path[at + 1] === e.to && (at < step || at === step && moving > 0)
+    e.el.classList.toggle('on', on)
+    e.el.setAttribute('marker-end', on ? 'url(#b)' : 'url(#a)')
+  }
+  const edge = moving > 0 && E.find(e => e.from === path[step] && e.to === path[step + 1])
+  dot.setAttribute('visibility', edge ? 'visible' : 'hidden')
+  if (edge) {
+    const p = edge.el.getPointAtLength(edge.el.getTotalLength() * moving)
+    dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y)
+  }
+}
+if (!location.hash) { const loop = ms => { draw(ms / 1000 % DURATION); requestAnimationFrame(loop) }; requestAnimationFrame(loop) } else draw(0)
+</script>
+</html>

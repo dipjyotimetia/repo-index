@@ -36,6 +36,8 @@ Status is an editorial label, not a promise of support. Releases are stable GitH
 
 ## How it is maintained
 
+![Animated diagram of three flows. One: the hand-picked catalogue is refreshed weekly with public GitHub data, you merge the pull request, and the README and website update. Two: a failed dependency update goes through plan, propose, verify and publish, and you merge the fix. Three: a security alert goes through the same four jobs and ends in a new pull request that you merge.](docs/assets/architecture.gif)
+
 - **Dependencies:** Renovate opens the update pull requests, using the [shared preset](default.json) in this repository.
 - **Repairs:** when an update fails its checks, Claude Code or Codex can propose a fix, using a subscription instead of a metered API key. This is off until a credential is added. Code checks every patch, tests run without credentials, and only a person merges.
 - **Security alerts:** Dependabot and code scanning alerts in these repositories can be fixed the same way, as pull requests for review. This is also off by default.

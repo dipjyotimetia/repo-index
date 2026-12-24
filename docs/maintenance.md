@@ -117,6 +117,10 @@ The agent sees only a repository's public README, file list, languages and descr
 REPO_INDEX_LOCAL_LOGIN=1 python scripts/curate.py propose --repos "typhon pubsub-emulator"
 ```
 
+## Architecture animation
+
+The README animation is drawn by `docs/assets/architecture.html`. Edit that file when a flow changes, then run `node scripts/render_architecture.cjs`. It needs Playwright and ffmpeg.
+
 ## Public data
 
 The refresh looks up only the repositories in `catalog/projects.yaml` and their latest stable GitHub release; it never lists or adds others. Transient errors are retried; remaining errors fail the run without rewriting the snapshot. A repository that was renamed, deleted or made private stops the refresh, and the error names it.
