@@ -1,0 +1,98 @@
+name: Agent security fixes
+# Fixes open Dependabot and code scanning alerts of the maintained repositories through pull requests.
+# Alerts are private but these logs are public: print only repository, kind and outcome.
+# Scheduled runs need the repository variable AGENT_SECURITY_MODE set to dry-run or live.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [dry-run, live]
+        default: dry-run
+      repo:
+        description: Limit to one allowlisted repository name
+        required: false
+        type: string
+      kind:
+        type: choice
+        options: [all, dependabot, code-scanning]
+        default: all
+      retry:
+        description: Include alerts that were attempted recently
+        type: boolean
+        default: false
+  schedule:
+    - cron: '52 17 * * *'
+permissions: {}
+concurrency:
+  group: agent-security
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.AGENT_SECURITY_MODE == 'dry-run' || vars.AGENT_SECURITY_MODE == 'live')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    env:
+      MODE: ${{ inputs.mode || vars.AGENT_SECURITY_MODE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Read-only token for alerts
+        id: reader
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.AGENT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          # Every repository the app is installed on; the script reads only the allowlisted ones.
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+          permission-pull-requests: read
+          permission-security-events: read
+          permission-vulnerability-alerts: read
+      - name: List recent attempts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRY: ${{ inputs.retry }}
+        run: |
+          touch "$RUNNER_TEMP/attempted"
+          if [ "$RETRY" != true ]; then
+            # Only main's caches count, so a pull request cannot fake an attempt.
+            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&key=security-attempt-$MODE-&per_page=100" \
+              --jq '.actions_caches[].key' > "$RUNNER_TEMP/attempted"
+          fi
+      - id: plan
+        env:
+          GH_TOKEN: ${{ steps.reader.outputs.token }}
+          ONLY_REPO: ${{ inputs.repo }}
+          ONLY_KIND: ${{ inputs.kind != 'all' && inputs.kind || '' }}
+        run: python scripts/security.py plan --attempted "$RUNNER_TEMP/attempted" ${ONLY_REPO:+--repo "$ONLY_REPO"} ${ONLY_KIND:+--kind "$ONLY_KIND"}
+  fix:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # One subscription, one agent at a time.
+      matrix:
+        item: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/agent-security-fix.yml
+    with:
+      repo: ${{ matrix.item.repo }}
+      kind: ${{ matrix.item.kind }}
+      id: ${{ matrix.item.id }}
+      mode: ${{ (inputs.mode || vars.AGENT_SECURITY_MODE) == 'live' && 'live' || 'dry-run' }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
+      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}

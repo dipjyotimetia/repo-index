@@ -35,6 +35,7 @@ def build():
     lines+=[note,"","## How it is maintained","",
         "- **Dependencies:** Renovate opens the update pull requests, using the [shared preset](default.json) in this repository.",
         "- **Repairs:** when an update fails its checks, Claude Code or Codex can propose a fix, using a subscription instead of a metered API key. This is off until a credential is added. Code checks every patch, tests run without credentials, and only a person merges.",
+        "- **Security alerts:** Dependabot and code scanning alerts in these repositories can be fixed the same way, as pull requests for review. This is also off by default.",
         "- **This page:** the README and the site are generated from [`catalog/projects.yaml`](catalog/projects.yaml). Release and licence data is refreshed weekly through a pull request.","",
         "See the [maintenance guide](docs/maintenance.md) and [CONTRIBUTING.md](CONTRIBUTING.md).",""]
     (ROOT/"README.md").write_text("\n".join(lines),encoding="utf-8")

@@ -6,6 +6,7 @@
 | Read-only maintenance audit | weekly | artifact only | nothing |
 | Agent catalogue curation | on demand; weekly if enabled | PR in this repository | subscription |
 | Agent dependency repair | on demand; daily if enabled | one commit and one comment on a bot PR | subscription, GitHub App |
+| Agent security fixes | on demand; daily if enabled | one PR per group of alerts | subscription, GitHub App |
 
 Everything except the agent steps is plain Python with no dependencies. Agents are used only where judgement is needed: describing a repository, diagnosing a failed update, and reviewing a proposed fix.
 
@@ -21,8 +22,8 @@ Everything except the agent steps is plain Python with no dependencies. Agents a
    **ChatGPT Plus and Pro cannot run Codex here.** OpenAI [says not to use](https://learn.chatgpt.com/docs/auth/ci-cd-auth) a ChatGPT login (`auth.json`) in public repositories, and this one is public. Use the local command below instead. Metered API keys are never passed to an agent, so a run cannot create API charges.
 2. Run **Check agent credentials**.
 3. Run **Agent dependency repair** in `dry-run` mode. It runs the whole pipeline and writes the result to the job summary, without touching any pull request.
-4. **For live mode, create a GitHub App** with repository permissions Actions: read, Checks: read, Commit statuses: read, Contents: write, Pull requests: write. Install it only on the repositories in `catalog/maintenance.yaml`. Set the variable `AGENT_APP_CLIENT_ID` and the secret `AGENT_APP_PRIVATE_KEY`. Dry runs work without it, but failure logs may be missing.
-5. **Turn on schedules** with repository variables: `AGENT_REPAIR_MODE` = `dry-run` or `live`, and `AGENT_CURATION` = `on`. Unset means off. `AGENT_CLAUDE_MODEL` and `AGENT_CODEX_MODEL` optionally pick a model.
+4. **For live mode, create a GitHub App** with repository permissions Actions: read, Checks: read, Commit statuses: read, Contents: write, Pull requests: write. For security fixes add Dependabot alerts: read and Code scanning alerts: read. Install it only on the repositories in `catalog/maintenance.yaml`. Set the variable `AGENT_APP_CLIENT_ID` and the secret `AGENT_APP_PRIVATE_KEY`. Dry runs work without it, but failure logs may be missing.
+5. **Turn on schedules** with repository variables: `AGENT_REPAIR_MODE` and `AGENT_SECURITY_MODE` = `dry-run` or `live`, and `AGENT_CURATION` = `on`. Unset means off. `AGENT_CLAUDE_MODEL` and `AGENT_CODEX_MODEL` optionally pick a model.
 
 ## Dependency updates with Renovate
 
@@ -65,6 +66,29 @@ Limits, provider order and per-module `verify` commands live in `catalog/mainten
 | Bun | frozen install, then the typecheck, build and test scripts that exist |
 | uv | `uv sync --frozen`, pytest |
 | Gradle | compile main and test code |
+
+## Security alerts
+
+**Agent security fixes** checks open Dependabot and code scanning alerts in every repository in `catalog/maintenance.yaml`. It uses the same jobs, patch policy and limits as a repair, but opens a new pull request from the default branch. It needs the GitHub App even for a dry run, because alerts cannot be read without it. If the app already exists, add the two permissions and accept the change on its installation page.
+
+- **One PR at a time** per repository and alert type. Dependabot alerts are grouped by module, code scanning alerts by rule, most severe first, up to 10 per PR.
+- **Dependabot:** the agent edits manifests and any code the new version breaks. Then `go get`, `npm update` or `uv lock` upgrades what is left. The PR lists only alerts whose vulnerable version is gone from the lockfile. Alerts that an open Renovate or Dependabot PR already covers are skipped.
+- **Code scanning:** the agent fixes the cause and a second agent checks it. The scanner is not rerun here, so check its result on the pull request. Suppression comments and scanner configuration changes are discarded.
+- **Retries:** a group that already had a PR is not proposed again, even if you closed it. A group that failed is retried after about a week, or at once with the `retry` input.
+
+**Alerts are private, but this repository's logs and artifacts are public.** Runs print only repository, alert type and outcome, which still shows that a repository has an open alert. A dry run stops after the review and shows only whether a fix was found; build and test run only in live mode. In live mode a reviewed fix is a public artifact for one day, even if its tests then fail. To see details, use your own machine:
+
+```bash
+GH_TOKEN=$(gh auth token) python scripts/security.py list
+```
+
+```bash
+GH_TOKEN=$(gh auth token) python scripts/security.py local --repo typhon --kind code-scanning
+```
+
+`UNKNOWN` in a run means the alerts could not be read: the feature is off in that repository or the app lacks a permission. It does not mean there are none.
+
+These alerts are left to you: workflow files, Dockerfiles and other protected or unsupported files, Gradle and Maven dependencies, and packages without a patched version.
 
 ## Run it locally
 
