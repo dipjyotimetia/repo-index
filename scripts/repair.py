@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 import agent
 import pipeline
-from common import OWNER, api, download_log, paginate
+from common import OWNER, api, download_log, paginate, pull_link, run, summary, table, why
 from maintenance import FAILED, check_runs, latest_checks, observe
 from patch_policy import GENERATED, Tree, inspect, supported
 from pipeline import VerificationFailed, emit, owners, policy, push, repo_path, run_stage
@@ -48,14 +48,17 @@ def skip_reason(row, heads, paths, limits, attempted=()):
     return None
 
 def plan(only_repo=None, only_pr=None, attempted=()):
-    """Choose pull requests. `attempted` holds commits a dry run already tried, since it posts no marker."""
+    """Choose pull requests. `attempted` holds commits a dry run already tried, since it posts no marker.
+
+    Returns (items, notes), where notes are (repository, pull request or None, result) for the summary.
+    """
     config = policy()
     limits = config["agent"]["limits"]
     if only_repo:
         repo_path(only_repo)
         config = {**config, "repositories": [only_repo]}
     rows, errors = observe(config)
-    chosen = []
+    chosen, notes = [], []
     for row in rows:
         if only_pr and row["pr"] != only_pr:
             continue
@@ -67,16 +70,25 @@ def plan(only_repo=None, only_pr=None, attempted=()):
                 files = [f["filename"] for f in paginate(path + f"/pulls/{row['pr']}/files")]
             except RuntimeError as error:
                 print(f"::warning::{row['repo']}#{row['pr']}: could not be read ({error})", file=sys.stderr)
+                notes.append((row["repo"], row["pr"], f"Could not be read ({why(error)})"))
                 continue
         reason = skip_reason(row, heads, files, limits, attempted)
         if not reason and len(chosen) >= limits["max_prs_per_run"]:
             reason = "run limit reached"
         print(f"{row['repo']}#{row['pr']}: {reason or 'selected'}", file=sys.stderr)
+        notes.append((row["repo"], row["pr"], f"Skipped: {reason}" if reason else "Selected"))
         if not reason:
             chosen.append({"repo": row["repo"], "pr": row["pr"], "head": row["head"]})
     for error in errors:
         print(f"::warning::{error['repo']}: could not be observed ({error['reason']})", file=sys.stderr)
-    return chosen
+        notes.append((error["repo"], None, f"Could not be read ({error['reason']})"))
+    return chosen, notes
+
+def plan_summary(mode, notes):
+    count = lambda word: sum(result.startswith(word) for *_, result in notes)
+    text = f"## Dependency repair plan ({mode})\n\n{count('Selected')} selected, {count('Skipped')} skipped, {count('Could not')} could not be read\n\n"
+    rows = [(repo, pull_link(repo, pr) if pr else "", result) for repo, pr, result in notes]
+    return text + (table(["Repository", "Pull request", "Result"], rows) if rows else "No open Dependabot or Renovate pull request matched.\n\n")
 
 # --- evidence ---------------------------------------------------------------
 
@@ -132,7 +144,7 @@ def normalize(data, patch, work):
 
 # --- publish ----------------------------------------------------------------
 
-def comment_body(row, state, result, commit=None):
+def comment_body(row, state, result, commit=None, failed=""):
     report, review = result.get("report") or {}, result.get("review") or {}
     titles = {"ready": "Fix pushed", "no-safe-fix": "No safe automatic fix", "rejected-by-policy": "Fix discarded by policy",
               "rejected-by-review": "Fix discarded by review", "verification-failed": "Fix discarded: verification failed"}
@@ -144,13 +156,15 @@ def comment_body(row, state, result, commit=None):
             lines += [f"**For a human:** {agent.plain(report['human_action'], 600)}", ""]
     if state == "rejected-by-policy":
         lines += [f"**Rule:** {agent.plain(result['reason'] or '', 300)}", ""]
+    if state == "verification-failed" and failed:
+        lines += [f"**What failed:** {agent.plain(failed, 300)}", ""]
     lines += pipeline.review_lines(review)
     if commit:
         lines += [f"Pushed {commit}. The checks in the repo-index policy passed in an isolated runner; this repository's own CI and a human review still decide the merge.", ""]
     lines += [pipeline.signature(result), f"{MARKER}{row['head']} state={state} -->"]
     return "\n".join(lines)
 
-def publish(row, result, patch, verified, live, work):
+def publish(row, result, patch, verified, live, work, failed=""):
     state = result["state"]
     if state == "agent-unavailable":
         raise RuntimeError(f"No agent answer, nothing recorded: {result['reason']}")
@@ -169,7 +183,7 @@ def publish(row, result, patch, verified, live, work):
             raise RuntimeError("Verified patch is empty")
         if live:
             commit = push(row["repo"], pull["head"]["ref"], row["head"], tree, result["provider"], "fix: adapt to dependency update")
-    body = comment_body(row, state, result, commit)
+    body = comment_body(row, state, result, commit, failed)
     if live:
         api(repo_path(row["repo"]) + f"/issues/{row['pr']}/comments", data={"body": body})
         return body
@@ -211,6 +225,7 @@ def arguments():
         parsers[name].add_argument("--head", required=name != "local")
     parsers["publish"].add_argument("--verify-result", required=True, help="result of the verify job")
     parsers["publish"].add_argument("--verdict", default="", help="'failed' if verify judged the fix")
+    parsers["publish"].add_argument("--failed", default="", help="what verify reported as failed")
     parsers["publish"].add_argument("--live", action="store_true")
     return parser.parse_args()
 
@@ -218,7 +233,8 @@ def main():
     options = arguments()
     out = getattr(options, "out", None)
     if options.stage == "plan":
-        rows = plan(options.repo or None, options.pr, pipeline.attempted_ids(options.attempted))
+        rows, notes = plan(options.repo or None, options.pr, pipeline.attempted_ids(options.attempted))
+        summary(plan_summary(options.mode, notes))
         print(json.dumps(rows))
         emit("matrix", json.dumps(rows))
         emit("count", len(rows))
@@ -234,26 +250,29 @@ def main():
         emit("state", result["state"])
         print(f"Outcome: {result['state']}" + (f" ({result['reason']})" if result["reason"] else ""))
         # A usage limit or outage should be visible and must not count as an attempt.
-        return 1 if result["state"] == "agent-unavailable" else 0
+        if result["state"] == "agent-unavailable":
+            summary(f"## {data['repo']}#{data['pr']}\n\nNo agent answered, so nothing was recorded and the next run tries again: {agent.plain(result['reason'] or '', 400)}\n")
+            return 1
     elif options.stage == "normalize":
         data, _ = pipeline.load_saved(out)
-        (out / "verified.patch").write_bytes(pipeline.with_verdict(lambda: normalize(data, (out / "fix.patch").read_bytes(), options.work)))
+        (out / "verified.patch").write_bytes(pipeline.with_verdict(lambda: normalize(data, (out / "fix.patch").read_bytes(), options.work), detail=True))
     elif options.stage == "test":
         data, _ = pipeline.load_saved(out)
         tree = Tree(options.work)
-        pipeline.with_verdict(lambda: run_stage(data["repo"], tree, owners(tree, data["paths"]), "verify"))
+        pipeline.with_verdict(lambda: run_stage(data["repo"], tree, owners(tree, data["paths"]), "verify"), detail=True)
     elif options.stage == "publish":
         _, result = pipeline.load_saved(out)
         verified = options.verify_result == "success"
         if result["state"] == "ready" and not verified and options.verdict != "failed":
+            summary(f"## {options.repo}#{options.pr}\n\nThe runner stopped before it could judge the fix. Nothing was recorded, so the next run tries again.\n")
             raise RuntimeError("Verification stopped before it could judge the fix; nothing recorded, the next run retries")
         patch = (out / "verified.patch").read_bytes() if verified else b""
         row = {"repo": options.repo, "pr": options.pr, "head": options.head}
         with tempfile.TemporaryDirectory() as directory:
-            body = publish(row, result, patch, verified, options.live, directory)
+            body = publish(row, result, patch, verified, options.live, directory, options.failed)
         print(body)
-        pipeline.summary(f"## {options.repo}#{options.pr}\n\n{body}\n")
+        summary(f"## {options.repo}#{options.pr}\n\n{body}\n")
     return 0
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run(main)

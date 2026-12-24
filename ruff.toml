@@ -1,0 +1,12 @@
+target-version = "py311"
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "B", "UP", "PLW"]
+ignore = [
+    "E501", # The formatter wraps code; long strings and comments may stay long.
+    "E731", # Short local lambdas are used on purpose.
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["E402"] # The tests put scripts/ on the path before importing from it.

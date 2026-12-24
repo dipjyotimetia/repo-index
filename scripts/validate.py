@@ -1,20 +1,19 @@
-"""Run offline validation, validate links against the public metadata snapshot."""
-from common import check_catalog, load
+"""Check the catalogue and its public metadata snapshot. Works offline."""
+import argparse
 import re
+from common import CatalogError, check_catalog, load_snapshot, run
+
+FIELDS={"repo_id","language","topics","license","archived","latest_release","release_status"}
 
 def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
     projects,taxonomy=check_catalog()
-    snapshot=load("catalog/snapshot.json")
-    if set(snapshot["repositories"])!={p["repo"] for p in projects}:
-        raise ValueError("Incomplete metadata snapshot")
-    for n,meta in snapshot["repositories"].items():
-        if set(meta)!={"repo_id","language","topics","license","archived","latest_release","release_status"} or not re.fullmatch(r"\d+",meta["repo_id"]):
-            raise ValueError(f"Invalid public metadata: {n}")
+    for n,meta in load_snapshot(projects)["repositories"].items():
+        if set(meta)!=FIELDS or not re.fullmatch(r"\d+",meta["repo_id"]):
+            raise CatalogError(f"catalog/snapshot.json, {n}: unexpected fields; run python scripts/discover.py")
         if meta["release_status"] not in {"available","none"} or (meta["release_status"]=="available")!=bool(meta["latest_release"]):
-            raise ValueError(f"Invalid release evidence: {n}")
-    for p in projects:
-        if p["featured"] and p["maturity"]=="unreviewed":
-            raise ValueError("Unreviewed entry cannot be featured")
+            raise CatalogError(f"catalog/snapshot.json, {n}: release fields disagree; run python scripts/discover.py")
     print(f"Valid catalogue: {len(projects)} projects, {len(taxonomy)} categories")
+
 if __name__=="__main__":
-    main()
+    run(main)

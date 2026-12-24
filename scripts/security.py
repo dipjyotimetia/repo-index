@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 import agent
 import pipeline
 from advisories import vulnerable, version_key
-from common import OWNER, api, cursor_pages, paginate, public_repo
+from common import OWNER, api, cursor_pages, paginate, public_repo, run, summary, table, why
 from patch_policy import SOURCES, PolicyViolation, Tree, denied, inspect, modules
 from pipeline import FIX_SCHEMA, VerificationFailed, emit, owners, policy, push, repo_path, run_stage
 
@@ -91,8 +91,8 @@ def groups(repo, kind, pulls, raw):
         key = (alert["ecosystem"], str(PurePosixPath(alert["path"]).parent)) if kind == "dependabot" else (alert["tool"], alert["rule"])
         found.setdefault(key, []).append(alert)
     result = []
-    for alerts in found.values():
-        alerts = sorted(alerts, key=rank)[:config["agent"]["limits"]["max_alerts_per_pr"]]
+    for members in found.values():
+        alerts = sorted(members, key=rank)[:config["agent"]["limits"]["max_alerts_per_pr"]]
         name = json.dumps([repo, kind, sorted(a["number"] for a in alerts)])
         result.append({"repo": repo, "kind": kind, "id": hashlib.sha256(name.encode()).hexdigest()[:16], "alerts": alerts})
     return sorted(result, key=lambda g: rank(g["alerts"][0]))
@@ -114,8 +114,16 @@ def leftover(item):
 
 # --- plan -------------------------------------------------------------------
 
+def unreadable(error):
+    """Why alerts could not be read, as far as GitHub's answer tells."""
+    hint = {403: "turned off in the repository, or the app lacks permission", 404: "never scanned or not set up"}.get(getattr(error, "code", None))
+    return f"UNKNOWN, alerts could not be read ({why(error)}{': ' + hint if hint else ''})"
+
 def plan(only_repo=None, only_kind=None, attempted=()):
-    """Choose at most one group per repository and kind. Returns (items, notes); both are public."""
+    """Choose at most one group per repository and kind. Returns (items, notes); both are public.
+
+    A note is (repository, kind or "", result).
+    """
     config = policy()
     candidates, notes = [], []
     for repo in [only_repo] if only_repo else config["repositories"]:
@@ -124,32 +132,32 @@ def plan(only_repo=None, only_kind=None, attempted=()):
             if not public_repo(info):
                 raise ValueError("Not a public owned non-fork repository")
             if info.get("archived"):
-                notes.append(f"{repo}: archived, skipped")
+                notes.append((repo, "", "archived, skipped"))
                 continue
             pulls = [p for p in paginate(repo_path(repo) + "/pulls", {"state": "open"}) if own_repo(p, repo)]
         except (RuntimeError, KeyError, ValueError) as error:
-            notes.append(f"{repo}: UNKNOWN, repository could not be read ({type(error).__name__})")
+            notes.append((repo, "", f"UNKNOWN, repository could not be read ({why(error)})"))
             continue
         for kind in [only_kind] if only_kind else KINDS:
             if any(p["head"]["ref"].startswith(f"{BRANCH}{kind}-") for p in pulls):
-                notes.append(f"{repo} {kind}: waiting for review of an open pull request")
+                notes.append((repo, kind, "waiting for review of an open pull request"))
                 continue
             try:
                 waiting = [g for g in groups(repo, kind, pulls, fetch(repo, kind)) if g["id"] not in attempted and not published(g)]
                 fresh = next((g for g in waiting if not leftover(g)), None)
-            except (RuntimeError, KeyError, ValueError):
+            except (RuntimeError, KeyError, ValueError) as error:
                 # Never report this as "no alerts": scanning may be off or the app may lack the permission.
-                notes.append(f"{repo} {kind}: UNKNOWN, alerts could not be read")
+                notes.append((repo, kind, unreadable(error)))
                 continue
             if fresh:
                 candidates.append(fresh)
             elif waiting:
-                notes.append(f"{repo} {kind}: blocked by a {BRANCH}{kind} branch without a pull request; delete it to retry")
+                notes.append((repo, kind, f"blocked by a {BRANCH}{kind} branch without a pull request; delete it to retry"))
             else:
-                notes.append(f"{repo} {kind}: nothing to attempt")
+                notes.append((repo, kind, "nothing to attempt"))
     candidates.sort(key=lambda g: rank(g["alerts"][0])[0])
     limit = config["agent"]["limits"]["max_prs_per_run"]
-    notes += [f"{g['repo']} {g['kind']}: {'selected' if i < limit else 'run limit reached'}" for i, g in enumerate(candidates)]
+    notes += [(g["repo"], g["kind"], "selected" if i < limit else "run limit reached") for i, g in enumerate(candidates)]
     return [{k: g[k] for k in ("repo", "kind", "id")} for g in candidates[:limit]], notes
 
 # --- evidence ---------------------------------------------------------------
@@ -224,7 +232,7 @@ def upgrade(tree, rows):
                 "uv": ["uv", "lock", "--upgrade-package", name]}.get(profile)
         if args:
             # A failure is not fatal and its output names the alert: the lockfile check below decides.
-            subprocess.run(args, cwd=tree.src / directory, env=env, stdin=subprocess.DEVNULL, capture_output=True)
+            subprocess.run(args, cwd=tree.src / directory, env=env, stdin=subprocess.DEVNULL, capture_output=True, check=False)
 
 def normalize(data, result, patch, work):
     """Apply the patch, refresh lockfiles and return (final patch, alert numbers it resolves)."""
@@ -299,9 +307,22 @@ def publish(data, result, patch, resolved, work):
 
 # --- command line -----------------------------------------------------------
 
-def summarize(lines):
-    print("\n".join(lines))
-    pipeline.summary("".join(f"- {line}\n" for line in lines))
+# What the owner can do about each outcome. The reason itself stays private.
+NEXT = {"ready": "The fix passed review. Live mode tests it and opens a pull request.",
+        "no-safe-fix": "The agent found no safe fix. Fix the alerts by hand or dismiss them.",
+        "rejected-by-policy": "The fix broke a patch rule. See which one on your own machine: {local}",
+        "rejected-by-review": "The reviewer turned the fix down. See why on your own machine: {local}",
+        "unsupported": "The alerts are out of date, or no supported module contains them. Check them by hand.",
+        "agent-unavailable": "No agent answered. The next run tries again; run Check agent credentials if this repeats."}
+
+def next_step(repo, kind, state):
+    return NEXT[state].format(local=f"`python scripts/security.py local --repo {repo} --kind {kind}`")
+
+def summarize(title, rows, header=("Repository", "Alerts", "Result")):
+    """Print rows and add them to the run page. Both are public."""
+    for row in rows:
+        print(": ".join(filter(None, row)))
+    summary(f"## {title}\n\n" + table(header, rows))
 
 def private_only():
     if os.getenv("GITHUB_ACTIONS"):
@@ -359,7 +380,7 @@ def main():
         local(options)
     elif options.stage == "plan":
         rows, notes = plan(options.repo or None, options.kind, pipeline.attempted_ids(options.attempted))
-        summarize(notes)
+        summarize(f"Security fix plan ({options.mode})", notes)
         emit("matrix", json.dumps(rows))
         emit("count", len(rows))
     elif options.stage == "evidence":
@@ -370,7 +391,8 @@ def main():
             result, patch = propose(data, directory)
         pipeline.save(out, data, result, patch)
         emit("state", result["state"])
-        summarize([f"{data['repo']} {data['kind']}: {result['state']}"])
+        summarize("Proposed security fix", [(data["repo"], data["kind"], result["state"], next_step(data["repo"], data["kind"], result["state"]))],
+                  ("Repository", "Alerts", "Outcome", "Next step"))
         # A usage limit or outage should be visible and must not count as an attempt.
         return 1 if result["state"] == "agent-unavailable" else 0
     elif options.stage == "normalize":
@@ -386,12 +408,13 @@ def main():
         data, result = pipeline.load_saved(out)
         with tempfile.TemporaryDirectory() as directory:
             url = publish(data, result, (out / "verified.patch").read_bytes(), json.loads((out / "resolved.json").read_text()), directory)
-        summarize([f"{data['repo']} {data['kind']}: {url or 'a pull request already exists'}"])
+        summarize("Published security fix", [(data["repo"], data["kind"], url or "a pull request already exists")])
     return 0
 
 if __name__ == "__main__":
     try:
-        raise SystemExit(main())
+        # Outside CI the full message helps; in CI it could name an alert.
+        run(main, private=bool(os.getenv("GITHUB_ACTIONS")))
     except PolicyViolation as error:
         # The message names the file, which would point at an unfixed alert in a public log.
         raise SystemExit("Patch rejected by policy" if os.getenv("GITHUB_ACTIONS") else f"Patch rejected by policy: {error}") from None

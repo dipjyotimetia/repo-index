@@ -87,7 +87,8 @@ class SelectionTests(unittest.TestCase):
                 raise result
             return result
         with patch("security.api", side_effect=api), patch("security.paginate", return_value=list(pulls)), patch("security.cursor_pages", side_effect=cursor):
-            return security.plan(attempted=attempted)
+            rows, notes = security.plan(attempted=attempted)
+            return rows, [" ".join(n) for n in notes]
 
     def test_plan_covers_every_registered_repository(self):
         seen = []
@@ -106,6 +107,9 @@ class SelectionTests(unittest.TestCase):
     def test_unreadable_is_unknown_not_clean(self):
         rows, notes = self.plan(lambda path: RuntimeError("GitHub API 403"))
         self.assertTrue(all("UNKNOWN" in n for n in notes))
+        for code, hint in ((403, "lacks permission"), (404, "never scanned")):
+            notes = self.plan(lambda path, code=code: common.GitHubError(f"GitHub API {code}: secret/path", code))[1]
+            self.assertTrue(all(hint in n and "secret" not in n for n in notes))
         # A repository that turned private is reported, and does not stop the others.
         with patch("security.public_repo", side_effect=[False] + [True] * 20):
             rows, notes = self.plan(lambda path: [dependency()] if "typhon/dependabot" in path else [])
@@ -134,6 +138,11 @@ class SelectionTests(unittest.TestCase):
         # A fork cannot pause remediation by copying the branch name.
         waiting["head"]["repo"]["full_name"] = "stranger/typhon"
         self.assertEqual(1, len(self.plan(only, pulls=[waiting])[0]))
+
+    def test_every_outcome_has_a_next_step_without_details(self):
+        for state in ("ready", "no-safe-fix", "rejected-by-policy", "rejected-by-review", "unsupported", "agent-unavailable"):
+            self.assertTrue(security.next_step("typhon", "dependabot", state))
+        self.assertIn("local --repo typhon --kind dependabot", security.next_step("typhon", "dependabot", "rejected-by-policy"))
 
     def test_details_never_print_in_ci(self):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaises(RuntimeError):

@@ -27,4 +27,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo 'Automated public metadata refresh. Review changes and merge manually.' > "$RUNNER_TEMP/body.md"
-          scripts/open_pr.sh catalog-refresh 'Refresh public repository metadata' "$RUNNER_TEMP/body.md"
+          scripts/open_pr.sh catalog-refresh 'Refresh public repository metadata' "$RUNNER_TEMP/body.md" replace

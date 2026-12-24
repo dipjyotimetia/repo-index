@@ -36,6 +36,8 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       count: ${{ steps.plan.outputs.count }}
+    env:
+      MODE: ${{ inputs.mode || vars.AGENT_REPAIR_MODE }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,8 +45,25 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+      # Before any agent runs, so a missing setting costs no subscription usage.
+      - if: vars.AGENT_READER_APP_CLIENT_ID != ''
+        uses: ./.github/actions/check-app
+        with:
+          app: Reader
+          variable: AGENT_READER_APP_CLIENT_ID
+          client-id: ${{ vars.AGENT_READER_APP_CLIENT_ID }}
+          secret: AGENT_READER_APP_PRIVATE_KEY
+          has-key: ${{ secrets.AGENT_READER_APP_PRIVATE_KEY != '' }}
+      - if: env.MODE == 'live'
+        uses: ./.github/actions/check-app
+        with:
+          app: Writer
+          variable: AGENT_APP_CLIENT_ID
+          client-id: ${{ vars.AGENT_APP_CLIENT_ID }}
+          secret: AGENT_APP_PRIVATE_KEY
+          has-key: ${{ secrets.AGENT_APP_PRIVATE_KEY != '' }}
       # Live runs read their attempts from pull request comments instead.
-      - if: (inputs.mode || vars.AGENT_REPAIR_MODE) != 'live'
+      - if: env.MODE != 'live'
         uses: ./.github/actions/list-attempts
         with:
           prefix: repair-attempt-dry-run-
@@ -57,7 +76,7 @@ jobs:
           ONLY_PR: ${{ inputs.pr }}
         run: |
           touch "$RUNNER_TEMP/attempted"
-          python scripts/repair.py plan --attempted "$RUNNER_TEMP/attempted" ${ONLY_REPO:+--repo "$ONLY_REPO"} ${ONLY_PR:+--pr "$ONLY_PR"}
+          python scripts/repair.py plan --mode "$MODE" --attempted "$RUNNER_TEMP/attempted" ${ONLY_REPO:+--repo "$ONLY_REPO"} ${ONLY_PR:+--pr "$ONLY_PR"}
   repair:
     needs: plan
     if: needs.plan.outputs.count != '0'

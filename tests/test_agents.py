@@ -333,7 +333,7 @@ class PipelineTests(Sandbox):
         self.assertEqual([("bun", ".")], patch_policy.modules(root, ["package.json", "packages/cli/package.json", "src/a.ts"]))
         self.assertTrue(patch_policy.denied("bunfig.toml"))
         (root / "package.json").write_text('{"scripts": {}}')
-        self.assertEqual(0, subprocess.run(["bash", "-c", patch_policy.bun_script("test")], cwd=root).returncode)
+        self.assertEqual(0, subprocess.run(["bash", "-c", patch_policy.bun_script("test")], cwd=root, check=False).returncode)
 
     def test_lockfile_only_repair(self):
         self.script(claude=[{"answer": {**FIXED, "outcome": "refresh-lockfiles"}}])
@@ -383,8 +383,22 @@ class PipelineTests(Sandbox):
                 raise RuntimeError("GitHub API 502")
             return [] if path.endswith("/comments") else [{"filename": "go.mod"}]
         with patch("repair.observe", return_value=(rows, [])), patch("repair.paginate", side_effect=pages), patch("sys.stderr", io.StringIO()):
-            self.assertEqual([2, 3], [r["pr"] for r in repair.plan()])
-            self.assertEqual([3], [r["pr"] for r in repair.plan(attempted={"h2"})])
+            chosen, notes = repair.plan()
+            self.assertEqual([2, 3], [r["pr"] for r in chosen])
+            self.assertEqual([3], [r["pr"] for r in repair.plan(attempted={"h2"})[0]])
+        text = repair.plan_summary("dry-run", notes)
+        self.assertIn("2 selected, 0 skipped, 1 could not be read", text)
+        self.assertIn(f"| typhon | [#2](https://github.com/{common.OWNER}/typhon/pull/2) | Selected |", text)
+
+    def test_plan_always_writes_a_summary(self):
+        page = self.tmp / "page.md"
+        for errors, expected in (([], "No open Dependabot"), ([{"repo": "typhon", "reason": "GitHub API 403"}], "Could not be read (GitHub API 403)")):
+            page.write_text("")
+            with patch("repair.observe", return_value=([], errors)), patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(page)}), \
+                 patch("sys.argv", ["repair.py", "plan", "--mode", "live"]), patch("builtins.print"):
+                self.assertEqual(0, repair.main())
+            self.assertIn("(live)", page.read_text())
+            self.assertIn(expected, page.read_text())
 
     def test_only_a_verdict_counts_as_a_failed_fix(self):
         output = self.tmp / "output"
@@ -398,6 +412,11 @@ class PipelineTests(Sandbox):
                  self.assertRaises(pipeline.VerificationFailed):
                 pipeline.with_verdict(lambda: pipeline.run_stage("typhon", tree, [("go", ".")], "verify"))
             self.assertEqual("verdict=failed\n", output.read_text())
+            # Only a repair may say what failed; a file name could point at a security alert.
+            with patch.dict(patch_policy.PROFILES, {"go": {**patch_policy.PROFILES["go"], "verify": ["false"]}}), patch("builtins.print"), \
+                 self.assertRaises(pipeline.VerificationFailed):
+                pipeline.with_verdict(lambda: pipeline.run_stage("typhon", tree, [("go", ".")], "verify"), detail=True)
+            self.assertIn("failed=false failed in .\n", output.read_text())
         out = self.tmp / "out"
         pipeline.save(out, self.item, self.result, b"")
         def main(*extra):
@@ -407,8 +426,9 @@ class PipelineTests(Sandbox):
         with self.assertRaisesRegex(RuntimeError, "next run retries"):
             main("--verdict", "")
         self.assertEqual([], self.posts)
-        self.assertEqual(0, main("--verdict", "failed"))
+        self.assertEqual(0, main("--verdict", "failed", "--failed", "npm test failed in web"))
         self.assertEqual(1, len(self.posts))
+        self.assertIn("**What failed:** npm test failed in web", self.posts[0][1]["body"])
 
     def test_downloads_are_retried_but_tests_are_not(self):
         tree = type("T", (), {"src": Path("/")})()
@@ -478,6 +498,13 @@ class CurateTests(unittest.TestCase):
         self.assertEqual(["a"], curate.candidates(projects, ["a"]))
         with self.assertRaises(ValueError):
             curate.candidates(projects, ["private"])
+
+    def test_entries_over_the_limit_are_reported(self):
+        names = [f"r{n}" for n in range(curate.MAX_PER_RUN + 2)]
+        with patch("curate.collect", return_value=self.data), patch("agent.run", return_value=("claude", self.answer)), patch("builtins.print"):
+            out = curate.propose(names, {"testing": ""})
+        self.assertEqual(curate.MAX_PER_RUN, len(out["accepted"]))
+        self.assertEqual(names[-2:], [s["repo"] for s in out["skipped"]])
 
 class RobustnessTests(unittest.TestCase):
     def failing(self, code, **headers):

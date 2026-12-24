@@ -1,0 +1,29 @@
+name: Check GitHub App settings
+description: Stop early and name the setting to correct when a GitHub App is not set up
+inputs:
+  app: { description: 'Reader or Writer', required: true }
+  variable: { description: Name of the variable that holds the client ID, required: true }
+  client-id: { description: Its value, required: true }
+  secret: { description: Name of the secret that holds the private key, required: true }
+  has-key: { description: Whether that secret is set. Never pass the key itself, required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        APP: ${{ inputs.app }}
+        VARIABLE: ${{ inputs.variable }}
+        CLIENT_ID: ${{ inputs.client-id }}
+        SECRET: ${{ inputs.secret }}
+        HAS_KEY: ${{ inputs.has-key }}
+      run: |
+        problem=
+        if [ -z "$CLIENT_ID" ]; then problem="the repository variable $VARIABLE is not set"
+        elif ! [[ "$CLIENT_ID" =~ ^(Iv[A-Za-z0-9.]+|[0-9]+)$ ]]; then problem="the repository variable $VARIABLE is not a client ID; copy it from the app's settings page, where it starts with Iv"
+        elif [ "$HAS_KEY" != true ]; then problem="the repository secret $SECRET is not set"
+        fi
+        if [ -n "$problem" ]; then
+          echo "::error::$APP app: $problem"
+          printf '## %s app is not set up\n\n%s. See step 4 of docs/maintenance.md.\n' "$APP" "${problem^}" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+        fi

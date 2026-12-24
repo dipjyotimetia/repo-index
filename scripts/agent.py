@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from common import ROOT, load
+from common import ROOT, load, summary, table
 
 CREDENTIAL = {"claude": "CLAUDE_CODE_OAUTH_TOKEN", "codex": "CODEX_ACCESS_TOKEN"}
 MODEL = {"claude": "AGENT_CLAUDE_MODEL", "codex": "AGENT_CODEX_MODEL"}
@@ -177,22 +177,26 @@ def main():
     options = parser.parse_args()
     schema = {"type": "object", "additionalProperties": False, "required": ["status"],
               "properties": {"status": {"type": "string", "enum": ["ok"]}}}
-    healthy = 0
+    healthy, rows = 0, []
+    def report(provider, state):
+        print(f"{provider}: {state}")
+        rows.append((provider, plain(state, 300)))
     for provider in CREDENTIAL:
         if not available(provider):
-            print(f"{provider}: not configured")
+            report(provider, "not configured")
             continue
         if not options.ping:
-            print(f"{provider}: credential present")
+            report(provider, "credential present")
             healthy += 1
             continue
         with tempfile.TemporaryDirectory() as directory:
             try:
                 run('Reply with status "ok".', schema, directory, order=[provider])
-                print(f"{provider}: working")
+                report(provider, "working")
                 healthy += 1
             except AgentError as error:
-                print(f"{provider}: FAILED - {error}")
+                report(provider, f"FAILED - {error}")
+    summary("## Agent credentials\n\n" + table(["Provider", "Result"], rows))
     return 0 if healthy else 1
 
 if __name__ == "__main__":

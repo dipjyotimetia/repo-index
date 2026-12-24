@@ -6,7 +6,7 @@ import subprocess
 import time
 from pathlib import Path
 import agent
-from common import OWNER, ROOT, api, check_catalog, load
+from common import OWNER, ROOT, CatalogError, api, check_catalog, load
 from patch_policy import PROFILES, PolicyViolation, Tree, inspect, modules
 
 EVIDENCE_LIMIT = 120_000
@@ -29,7 +29,7 @@ def policy():
 
 def repo_path(name):
     if name not in policy()["repositories"]:
-        raise ValueError("Repository is not on the maintenance allowlist")
+        raise CatalogError(f"{name} is not on the maintenance allowlist: " + ", ".join(policy()["repositories"]))
     return f"repos/{OWNER}/{name}"
 
 def prompt(name):
@@ -96,7 +96,7 @@ def run_stage(repo, tree, targets, stage):
             for attempt in range(1, attempts + 1):
                 print(f"[{profile}:{directory}] {line}", flush=True)
                 # Commands come from this repository's reviewed policy, never from the agent or the PR.
-                if not subprocess.run(["bash", "-euo", "pipefail", "-c", line], cwd=tree.src / directory, env=env, stdin=subprocess.DEVNULL).returncode:
+                if not subprocess.run(["bash", "-euo", "pipefail", "-c", line], cwd=tree.src / directory, env=env, stdin=subprocess.DEVNULL, check=False).returncode:
                     break
                 if attempt == attempts:
                     raise VerificationFailed(f"{line} failed in {directory}")
@@ -109,12 +109,17 @@ def owners(tree, paths):
         raise VerificationFailed("No supported module owns the changed files")
     return targets
 
-def with_verdict(step):
-    """Run a verify step. Only a verdict about the fix is reported; a crash or an outage leaves none."""
+def with_verdict(step, detail=False):
+    """Run a verify step. Only a verdict about the fix is reported; a crash or an outage leaves none.
+
+    `detail` also reports what failed, which may name a file: never use it for a security alert.
+    """
     try:
         return step()
-    except (VerificationFailed, PolicyViolation):
+    except (VerificationFailed, PolicyViolation) as error:
         emit("verdict", "failed")
+        if detail:
+            emit("failed", agent.plain(str(error), 300))
         raise
 
 # --- publish ----------------------------------------------------------------
@@ -157,11 +162,6 @@ def emit(name, value):
         with open(target, "a", encoding="utf-8") as output:
             output.write(f"{name}={value}\n")
 
-def summary(text):
-    if target := os.getenv("GITHUB_STEP_SUMMARY"):
-        with open(target, "a", encoding="utf-8") as output:
-            output.write(text)
-
 def save_evidence(directory, data):
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "evidence.json").write_text(json.dumps(data), encoding="utf-8")
@@ -186,6 +186,7 @@ def add_stages(stages):
     """Register the stages both pipelines have. Returns their parsers by name."""
     parsers = {"plan": stages.add_parser("plan")}
     parsers["plan"].add_argument("--repo")
+    parsers["plan"].add_argument("--mode", default="dry-run", help="shown in the summary; planning never writes")
     parsers["plan"].add_argument("--attempted", type=Path, help="file of cache keys that end in an attempted id")
     for name in ("evidence", "propose", "normalize", "test", "publish", "local"):
         item = parsers[name] = stages.add_parser(name)

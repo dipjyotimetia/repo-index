@@ -1,7 +1,59 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="${intro}"><link rel="canonical" href="${site}"><meta property="og:title" content="Open Source Engineering Lab"><meta property="og:description" content="${intro}"><meta property="og:url" content="${site}"><meta property="og:type" content="website"><title>Open Source Engineering Lab</title><link rel="stylesheet" href="style.css"><script src="filter.js" defer></script></head><body>
-<header><nav><a href="https://dipjyoti.dev/">Dipjyoti Metia</a><a href="catalog.json">JSON</a><a href="llms.txt">llms.txt</a><a href="${source}">Source</a></nav></header>
-<main><section class="hero"><h1>Open Source<br>Engineering Lab.</h1><p>${intro}</p><div class="stat">${count} projects · ${released} with a stable release</div></section>
-<section class="filters" aria-label="Filter projects"><label>Search<input id="search" type="search" placeholder="Kafka, MCP, Go…"></label><label>Category<select id="category"><option value="">All categories</option>${categories}</select></label><label>Status<select id="maturity"><option value="">Any status</option>${statuses}</select></label><p id="count" aria-live="polite">${count} projects</p></section><noscript>All projects are visible. Enable JavaScript for filters.</noscript>
-<section class="grid" aria-label="Projects">${cards}</section><p id="empty" hidden>No matching projects.</p>
-<p class="note">${note}</p></main><footer class="bottom">Generated from the <a href="${source}">source catalogue</a></footer></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="description" content="${intro}" />
+    <link rel="canonical" href="${site}" />
+    <meta property="og:title" content="Open Source Engineering Lab" />
+    <meta property="og:description" content="${intro}" />
+    <meta property="og:url" content="${site}" />
+    <meta property="og:type" content="website" />
+    <title>Open Source Engineering Lab</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="filter.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <a href="https://dipjyoti.dev/">Dipjyoti Metia</a>
+        <a href="catalog.json">JSON</a>
+        <a href="llms.txt">llms.txt</a>
+        <a href="${source}">Source</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <h1>Open Source<br />Engineering Lab.</h1>
+        <p>${intro}</p>
+        <div class="stat">${count} projects · ${released} with a stable release</div>
+      </section>
+      <section class="filters" aria-label="Filter projects">
+        <label>
+          Search
+          <input id="search" type="search" placeholder="Kafka, MCP, Go…" />
+        </label>
+        <label>
+          Category
+          <select id="category">
+            <option value="">All categories</option>
+            ${categories}
+          </select>
+        </label>
+        <label>
+          Status
+          <select id="maturity">
+            <option value="">Any status</option>
+            ${statuses}
+          </select>
+        </label>
+        <p id="count" aria-live="polite">${count} projects</p>
+      </section>
+      <noscript>All projects are visible. Enable JavaScript for filters.</noscript>
+      <section class="grid" aria-label="Projects">${cards}</section>
+      <p id="empty" hidden>No matching projects.</p>
+      <p class="note">${note}</p>
+    </main>
+    <footer class="bottom">Generated from the <a href="${source}">source catalogue</a></footer>
+  </body>
+</html>

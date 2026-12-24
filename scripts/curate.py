@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 import agent
-from common import OWNER, ROOT, api, check_catalog, public_repo
+from common import OWNER, ROOT, CatalogError, api, check_catalog, public_repo, run, summary, table
 
 PROPOSABLE_MATURITY = ["active", "earlier", "experimental", "research", "specification"]
 MAX_PER_RUN = 5
@@ -32,9 +32,9 @@ def candidates(projects, requested=()):
     """Requested catalogue entries, otherwise the ones nobody has reviewed. Never adds a repository."""
     known = [p["repo"] for p in projects]
     if unknown := set(requested) - set(known):
-        raise ValueError("Not in the catalogue: " + ", ".join(sorted(unknown)))
+        raise CatalogError("Not in the catalogue: " + ", ".join(sorted(unknown)))
     pending = [p["repo"] for p in projects if p["maturity"] == "unreviewed"]
-    return list(dict.fromkeys(requested or pending))[:MAX_PER_RUN]
+    return list(dict.fromkeys(requested or pending))
 
 def collect(name):
     path = f"repos/{OWNER}/{name}"
@@ -75,7 +75,11 @@ def ground(proposal, data):
             "summary": summary, "technologies": technologies, "docs": docs}
 
 def propose(names, taxonomy):
-    accepted, skipped, broken = [], [], []
+    names, late = names[:MAX_PER_RUN], names[MAX_PER_RUN:]
+    accepted, broken = [], []
+    skipped = [{"repo": name, "reason": f"over the limit of {MAX_PER_RUN} per run; run again with this name"} for name in late]
+    for name in late:
+        print(f"::warning::{name}: over the limit of {MAX_PER_RUN} per run, not reviewed")
     started = time.monotonic()
     with tempfile.TemporaryDirectory() as empty:
         for name in names:
@@ -96,6 +100,8 @@ def propose(names, taxonomy):
             except RuntimeError as error:
                 broken.append({"repo": name, "reason": "no agent answer" if isinstance(error, agent.AgentError) else "it could not be read"})
                 print(f"::warning::{name}: {error}")
+    rows = [(e["repo"], "Drafted", "") for e in accepted] + [(s["repo"], "Skipped", s["reason"]) for s in skipped + broken]
+    summary("## Catalogue curation\n\n" + (table(["Repository", "Result", "Reason"], rows) if rows else "No entry needs a review.\n\n"))
     if broken and not accepted:
         raise RuntimeError("; ".join(f"{b['repo']}: {b['reason']}" for b in broken))
     return {"accepted": accepted, "skipped": skipped + broken}
@@ -130,4 +136,4 @@ def main():
     print(f"Applied {len(accepted)} proposals")
 
 if __name__ == "__main__":
-    main()
+    run(main)

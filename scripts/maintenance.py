@@ -1,6 +1,8 @@
 """Read-only PR status report; never dumps logs or executes PR code."""
+import argparse
 import json
-from common import OWNER, api, paginate, load, public_repo, check_catalog
+import sys
+from common import OWNER, api, check_catalog, load, paginate, public_repo, pull_link, run, summary, table, why
 
 FAILED={"failure","timed_out","action_required","startup_failure"}
 
@@ -71,14 +73,29 @@ def observe(policy):
                     row["conflicted"]=live.get("mergeable_state")=="dirty"
                     result.append(row)
         except (RuntimeError,ValueError,KeyError,OSError) as error:
-            errors.append({"repo":name,"state":"unknown","reason":type(error).__name__})
+            errors.append({"repo":name,"state":"unknown","reason":why(error)})
     return result,errors
 
+LABELS={"failure-observed":"Failing","pending-or-unknown":"Pending or unknown","stale":"Changed while reading","unknown":"Could not be read"}
+
+def report(result, errors):
+    """Markdown for the run page. Pull requests without an observed failure are only counted."""
+    quiet=sum(r["state"]=="no-failure-observed" for r in result)
+    counts=[f"{sum(r['state']==state for r in result+errors)} {label.lower()}" for state,label in LABELS.items()]
+    rows=[(r["repo"],pull_link(r["repo"],r["pr"]) if "pr" in r else "",LABELS[r["state"]]+(f" ({r['reason']})" if "reason" in r else ", merge conflict" if r.get("conflicted") else ""))
+          for state in LABELS for r in result+errors if r["state"]==state]
+    text=f"## Maintenance audit\n\n{len(result)} open bot pull requests: {quiet} with no observed failure, {', '.join(counts[:3])}. {len(errors)} repositories could not be read.\n\n"
+    return text+(table(["Repository","Pull request","State"],rows) if rows else "")
+
 def main():
+    argparse.ArgumentParser(description=__doc__+" Prints JSON.").parse_args()
     check_catalog()
     result,errors=observe(load("catalog/maintenance.json"))
+    text=report(result,errors)
+    summary(text)
+    print(text,file=sys.stderr)
     print(json.dumps({"results":result,"errors":errors},indent=2))
     return 1 if errors else 0
 
 if __name__=="__main__":
-    raise SystemExit(main())
+    run(main)

@@ -59,7 +59,7 @@ class Tree:
         env.update({k: v for k, v in os.environ.items() if k.lower() in {"https_proxy", "http_proxy", "no_proxy", "ssl_cert_file", "git_ssl_cainfo"}})
         done = subprocess.run(["git", "--git-dir", str(self.gitdir), "--work-tree", str(self.src),
                                "-c", "core.hooksPath=/dev/null", "-c", "core.quotePath=false", *args],
-                              input=data, capture_output=True, env=env, cwd=self.src)
+                              input=data, capture_output=True, check=False, env=env, cwd=self.src)
         if done.returncode:
             raise RuntimeError(f"git {args[0]} failed: {done.stderr.decode('utf-8', 'replace')[-300:].strip()}")
         return done.stdout
@@ -91,7 +91,7 @@ class Tree:
         """Staged changes as (status, old mode, new mode, path)."""
         fields = self.git("diff", "--cached", "--raw", "-z", "--no-renames", "HEAD").decode("utf-8", "surrogateescape").split("\0")
         rows = []
-        for meta, path in zip(fields[0::2], fields[1::2]):
+        for meta, path in zip(fields[0::2], fields[1::2], strict=False):
             old, new, _, _, status = meta.lstrip(":").split()
             rows.append((status, old, new, path))
         return rows
