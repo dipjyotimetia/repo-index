@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 import re
+import ssl
 import time
 import urllib.request
 import urllib.error
@@ -42,6 +43,13 @@ def _retry_wait(error, attempt):
         return wait if wait <= MAX_WAIT else None
     return 2.0 ** attempt if error.code in RETRY_STATUS else None
 
+def _cause(error, certificate=False):
+    """Why a connection failed. Other messages are left out, because one could quote the credential."""
+    if certificate:
+        return ("Python does not trust the server certificate; on macOS run 'Install Certificates.command' "
+                "from the Python folder, or set SSL_CERT_FILE=/etc/ssl/cert.pem")
+    return f"{type(error).__name__}: {error.reason}" if isinstance(error, urllib.error.URLError) else type(error).__name__
+
 def _request(path, query=None, data=None, method=None):
     url = "https://api.github.com/" + path.lstrip("/")
     if query:
@@ -73,11 +81,12 @@ def _call(path, query=None, missing_ok=False, data=None, method=None):
             wait = _retry_wait(error, attempt)
             if wait is None or attempt == attempts - 1:
                 raise RuntimeError(f"GitHub API {error.code}: {path}") from None
-        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, ValueError):
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, ValueError) as error:
             # ValueError and HTTPException: the response was cut off before the JSON ended.
             wait = 2.0 ** attempt
-            if attempt == attempts - 1:
-                raise RuntimeError(f"GitHub API unreachable: {path}") from None
+            certificate = isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError)
+            if certificate or attempt == attempts - 1:
+                raise RuntimeError(f"GitHub API unreachable: {path} ({_cause(error, certificate)})") from None
         time.sleep(wait)
 
 def download_log(path, limit):
