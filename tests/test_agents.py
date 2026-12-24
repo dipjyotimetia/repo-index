@@ -2,6 +2,7 @@ import io
 import http.client
 import json
 import os
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -527,6 +528,15 @@ class RobustnessTests(unittest.TestCase):
         for first in (broken, io.BytesIO(b'{"a":')):
             with patch.object(common._OPENER, "open", side_effect=[first, io.BytesIO(b"[1]")]), patch("time.sleep"):
                 self.assertEqual([1], common.api("x"))
+
+    def test_connection_errors_say_why_without_the_credential(self):
+        untrusted = urllib.error.URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+        for error, calls, message in ((untrusted, 1, "SSL_CERT_FILE"), (urllib.error.URLError(OSError("no route")), 4, "no route"),
+                                      (ValueError("Invalid header value b'Bearer secret'"), 4, "ValueError")):
+            with patch.object(common._OPENER, "open", side_effect=error) as call, patch("time.sleep"), self.assertRaisesRegex(RuntimeError, message) as raised:
+                common.api("x")
+            self.assertEqual(calls, call.call_count)
+            self.assertNotIn("secret", str(raised.exception))
 
     def test_delete_is_sent_once_and_may_return_nothing(self):
         with patch.object(common._OPENER, "open", return_value=io.BytesIO(b"")) as call:
