@@ -1,0 +1,143 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Security alert flow",
+    "locale": "en",
+    "output": "alerts.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "repos",
+      "label": "Project"
+    },
+    {
+      "id": "agents",
+      "label": "Agent jobs"
+    },
+    {
+      "id": "stopped",
+      "label": "Stopped",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "alerts",
+    "plan",
+    "propose",
+    "verify",
+    "publish",
+    "review"
+  ],
+  "nodes": [
+    {
+      "id": "alerts",
+      "lane": "repos",
+      "type": "security",
+      "label": "Security alerts",
+      "sublabel": "deps, code scanning"
+    },
+    {
+      "id": "review",
+      "lane": "repos",
+      "type": "external",
+      "label": "You merge",
+      "sublabel": "PR in the project"
+    },
+    {
+      "id": "plan",
+      "lane": "agents",
+      "type": "backend",
+      "label": "Plan",
+      "sublabel": "read only"
+    },
+    {
+      "id": "propose",
+      "lane": "agents",
+      "type": "cloud",
+      "label": "Propose",
+      "sublabel": "AI fixes, AI reviews"
+    },
+    {
+      "id": "verify",
+      "lane": "agents",
+      "type": "backend",
+      "label": "Verify",
+      "sublabel": "no credentials"
+    },
+    {
+      "id": "publish",
+      "lane": "agents",
+      "type": "backend",
+      "label": "Publish",
+      "sublabel": "write, runs no code"
+    },
+    {
+      "id": "discard",
+      "lane": "stopped",
+      "type": "security",
+      "label": "No fix pushed",
+      "sublabel": "left for a person"
+    }
+  ],
+  "edges": [
+    {
+      "id": "pick-alert",
+      "from": "alerts",
+      "to": "plan",
+      "label": "open alerts",
+      "variant": "emphasis"
+    },
+    {
+      "id": "evidence",
+      "from": "plan",
+      "to": "propose",
+      "label": "evidence",
+      "variant": "emphasis"
+    },
+    {
+      "id": "patch",
+      "from": "propose",
+      "to": "verify",
+      "label": "patch",
+      "variant": "emphasis"
+    },
+    {
+      "id": "tested",
+      "from": "verify",
+      "to": "publish",
+      "label": "tests pass",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pr",
+      "from": "publish",
+      "to": "review",
+      "label": "open PR",
+      "variant": "emphasis"
+    },
+    {
+      "id": "rejected",
+      "from": "propose",
+      "to": "discard",
+      "label": "rejected",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "failed",
+      "from": "verify",
+      "to": "discard",
+      "label": "tests fail",
+      "variant": "security",
+      "role": "error"
+    }
+  ]
+}

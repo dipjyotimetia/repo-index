@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Catalogue flow",
+    "locale": "en",
+    "output": "catalogue.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "catalogue",
+      "label": "Catalogue"
+    }
+  ],
+  "mainPath": [
+    "catalog",
+    "refresh",
+    "approve",
+    "site"
+  ],
+  "nodes": [
+    {
+      "id": "catalog",
+      "lane": "catalogue",
+      "type": "database",
+      "label": "Catalogue",
+      "sublabel": "hand-picked projects"
+    },
+    {
+      "id": "refresh",
+      "lane": "catalogue",
+      "type": "backend",
+      "label": "Refresh",
+      "sublabel": "public data, weekly"
+    },
+    {
+      "id": "approve",
+      "lane": "catalogue",
+      "type": "external",
+      "label": "You merge",
+      "sublabel": "PR in repo-index"
+    },
+    {
+      "id": "site",
+      "lane": "catalogue",
+      "type": "frontend",
+      "label": "README + site",
+      "sublabel": "from one source"
+    }
+  ],
+  "edges": [
+    {
+      "id": "read",
+      "from": "catalog",
+      "to": "refresh",
+      "label": "look up",
+      "variant": "emphasis"
+    },
+    {
+      "id": "open",
+      "from": "refresh",
+      "to": "approve",
+      "label": "open PR",
+      "variant": "emphasis"
+    },
+    {
+      "id": "deploy",
+      "from": "approve",
+      "to": "site",
+      "label": "deploy",
+      "variant": "emphasis"
+    }
+  ]
+}

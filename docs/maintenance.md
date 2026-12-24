@@ -119,7 +119,7 @@ REPO_INDEX_LOCAL_LOGIN=1 python scripts/curate.py propose --repos "typhon pubsub
 
 ## Architecture animation
 
-The README animation is drawn by `docs/assets/architecture.html`. Edit that file when a flow changes, then run `node scripts/render_architecture.cjs`. It needs Playwright and ffmpeg.
+The README animation is made with [Archify](https://github.com/tt-a1i/archify) 3.4. When a flow changes, edit the diagrams or `architecture.story.json` in `docs/architecture/`, then run `scripts/render_architecture.sh <archify-checkout>`. It needs Node, Chrome and ffmpeg.
 
 ## Public data
 
