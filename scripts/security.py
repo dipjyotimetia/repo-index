@@ -21,10 +21,11 @@ import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 import agent
+import pipeline
 from advisories import vulnerable, version_key
 from common import OWNER, api, cursor_pages, paginate, public_repo
 from patch_policy import SOURCES, PolicyViolation, Tree, denied, inspect, modules
-from repair import FIX_SCHEMA, emit, owners, policy, propose as run_agents, push, repo_path, run_stage
+from pipeline import FIX_SCHEMA, VerificationFailed, emit, owners, policy, push, repo_path, run_stage
 
 KINDS = ("dependabot", "code-scanning")
 BRANCH = "repo-index/security-"
@@ -107,6 +108,10 @@ def published(item):
     pulls = api(repo_path(item["repo"]) + "/pulls", {"state": "all", "head": f"{OWNER}:{branch(item)}", "per_page": 1})
     return bool(pulls)
 
+def leftover(item):
+    """Whether the branch exists although the group has no pull request."""
+    return api(repo_path(item["repo"]) + f"/git/ref/heads/{branch(item)}", missing_ok=True) is not None
+
 # --- plan -------------------------------------------------------------------
 
 def plan(only_repo=None, only_kind=None, attempted=()):
@@ -115,10 +120,14 @@ def plan(only_repo=None, only_kind=None, attempted=()):
     candidates, notes = [], []
     for repo in [only_repo] if only_repo else config["repositories"]:
         try:
-            if not public_repo(api(repo_path(repo))):
+            info = api(repo_path(repo))
+            if not public_repo(info):
                 raise ValueError("Not a public owned non-fork repository")
+            if info.get("archived"):
+                notes.append(f"{repo}: archived, skipped")
+                continue
             pulls = [p for p in paginate(repo_path(repo) + "/pulls", {"state": "open"}) if own_repo(p, repo)]
-        except (RuntimeError, KeyError) as error:
+        except (RuntimeError, KeyError, ValueError) as error:
             notes.append(f"{repo}: UNKNOWN, repository could not be read ({type(error).__name__})")
             continue
         for kind in [only_kind] if only_kind else KINDS:
@@ -126,13 +135,16 @@ def plan(only_repo=None, only_kind=None, attempted=()):
                 notes.append(f"{repo} {kind}: waiting for review of an open pull request")
                 continue
             try:
-                fresh = next((g for g in groups(repo, kind, pulls, fetch(repo, kind)) if g["id"] not in attempted and not published(g)), None)
-            except (RuntimeError, KeyError):
+                waiting = [g for g in groups(repo, kind, pulls, fetch(repo, kind)) if g["id"] not in attempted and not published(g)]
+                fresh = next((g for g in waiting if not leftover(g)), None)
+            except (RuntimeError, KeyError, ValueError):
                 # Never report this as "no alerts": scanning may be off or the app may lack the permission.
                 notes.append(f"{repo} {kind}: UNKNOWN, alerts could not be read")
                 continue
             if fresh:
                 candidates.append(fresh)
+            elif waiting:
+                notes.append(f"{repo} {kind}: blocked by a {BRANCH}{kind} branch without a pull request; delete it to retry")
             else:
                 notes.append(f"{repo} {kind}: nothing to attempt")
     candidates.sort(key=lambda g: rank(g["alerts"][0])[0])
@@ -187,8 +199,8 @@ def propose(data, work):
         possible = modules(probe.src, paths(data))
     if not possible:
         # No agent call: the alert is stale, or no profile here can build the affected code.
-        return {"state": "unsupported", "provider": None, "reviewer": None, "report": None, "review": None, "reason": None}, b""
-    result, patch = run_agents(data, Path(work) / "agent", (f"security-{data['kind']}.md", "security-review.md"), fix_schema(data["kind"]))
+        return {"state": "unsupported", **pipeline.NO_ANSWER}, b""
+    result, patch = pipeline.propose(data, Path(work) / "agent", (f"security-{data['kind']}.md", "security-review.md"), fix_schema(data["kind"]))
     if result["state"] == "ready" and data["kind"] == "code-scanning" and not claimed(data, result):
         return {**result, "state": "no-safe-fix"}, b""
     return result, patch
@@ -205,7 +217,7 @@ def upgrade(tree, rows):
     for alert, profile, directory in rows:
         known = wanted.get((profile, directory, alert["package"]))
         wanted[profile, directory, alert["package"]] = max(filter(None, [known, alert["patched"]]), key=version_key)
-    env = {k: v for k, v in os.environ.items() if not k.upper().endswith(("TOKEN", "API_KEY", "SECRET", "PASSWORD"))}
+    env = pipeline.project_env()
     for (profile, directory, name), patched in wanted.items():
         args = {"go": ["go", "get", f"{name}@v{patched.lstrip('v')}"],
                 "npm": ["npm", "update", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", name],
@@ -230,7 +242,7 @@ def normalize(data, result, patch, work):
     else:
         resolved = claimed(data, result)
     if not inspect(tree, policy()["agent"]["limits"], data["head"]) or not resolved:
-        raise RuntimeError("The patch resolves none of the alerts")
+        raise VerificationFailed("The patch resolves none of the alerts")
     return tree.patch(), resolved
 
 # --- publish ----------------------------------------------------------------
@@ -252,11 +264,9 @@ def pull_text(data, result, resolved):
     lines += ["", proof, ""]
     if report["human_action"].strip():
         lines += [f"**For a human:** {agent.plain(report['human_action'], 600)}", ""]
-    if review:
-        lines += [f"**Review:** {review['verdict']}, {review['risk']} risk", ""] + [f"- {agent.plain(f, 300)}" for f in review["findings"][:8]] + [""]
-    authors = f"Written by {result['provider']}" + (f", reviewed by {result['reviewer']}" if result.get("reviewer") else "")
+    lines += pipeline.review_lines(review)
     lines += ["The build and test commands in the repo-index policy passed in an isolated runner. This repository's own CI and a human review decide the merge.", "",
-              f"_{authors}, run by [repo-index](https://github.com/{OWNER}/repo-index). Never merges._"]
+              pipeline.signature(result)]
     return title, "\n".join(lines)
 
 def publish(data, result, patch, resolved, work):
@@ -274,19 +284,24 @@ def publish(data, result, patch, resolved, work):
         raise RuntimeError("Nothing verified to publish")
     title, body = pull_text(data, result, resolved)
     name = branch(data)
-    if api(path + f"/git/ref/heads/{name}", missing_ok=True):
+    if leftover(data):
         raise RuntimeError(f"Branch {name} is left over from an interrupted run; delete it to retry")
     api(path + "/git/refs", data={"ref": f"refs/heads/{name}", "sha": data["head"]})
-    push(data["repo"], name, data["head"], tree, result["provider"], title)
-    return api(path + "/pulls", data={"title": title, "body": body, "head": name, "base": info["default_branch"]})["html_url"]
+    try:
+        push(data["repo"], name, data["head"], tree, result["provider"], title)
+        return api(path + "/pulls", data={"title": title, "body": body, "head": name, "base": info["default_branch"]})["html_url"]
+    except RuntimeError:
+        # A lost response can hide a pull request that was created, so look before removing our own branch.
+        if published(data):
+            return f"https://github.com/{OWNER}/{data['repo']}/pulls"
+        api(path + f"/git/refs/heads/{name}", method="DELETE")
+        raise
 
 # --- command line -----------------------------------------------------------
 
 def summarize(lines):
     print("\n".join(lines))
-    if target := os.getenv("GITHUB_STEP_SUMMARY"):
-        with open(target, "a", encoding="utf-8") as output:
-            output.write("".join(f"- {line}\n" for line in lines))
+    pipeline.summary("".join(f"- {line}\n" for line in lines))
 
 def private_only():
     if os.getenv("GITHUB_ACTIONS"):
@@ -308,11 +323,6 @@ def overview():
             print(f"{repo:<26}{kind:<16}{counts}")
     return failed
 
-def save(directory, data, result, patch):
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / "result.json").write_text(json.dumps({"data": data, "result": result}, indent=2, ensure_ascii=False), encoding="utf-8")
-    (directory / "fix.patch").write_bytes(patch)
-
 def local(options):
     private_only()
     os.environ[agent.LOCAL_LOGIN] = "1"
@@ -325,7 +335,7 @@ def local(options):
             patch, resolved = normalize(data, result, patch, work)
             result["resolved"] = resolved
             run_stage(data["repo"], Tree(work), owners(Tree(work), paths(data)), "verify")
-    save(options.out, data, result, patch)
+    pipeline.save(options.out, data, result, patch)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     print(f"Saved to {options.out}; nothing was pushed.")
 
@@ -333,60 +343,47 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     stages = parser.add_subparsers(dest="stage", required=True)
     stages.add_parser("list")
-    item = stages.add_parser("plan")
-    item.add_argument("--repo")
-    item.add_argument("--kind", choices=KINDS)
-    item.add_argument("--attempted", type=Path, help="file of cache keys that end in an attempted group id")
-    for name in ("evidence", "propose", "normalize", "test", "publish", "local"):
-        item = stages.add_parser(name)
-        item.add_argument("--out", type=Path, required=name != "local", default=Path("repair-output"), help="artifact directory")
-        if name in {"evidence", "local"}:
-            item.add_argument("--repo", required=True)
-            item.add_argument("--kind", choices=KINDS, required=True)
-            item.add_argument("--id", required=name == "evidence")
-        if name in {"normalize", "test"}:
-            item.add_argument("--work", type=Path, required=True)
-        if name == "local":
-            item.add_argument("--verify", action="store_true", help="also run the build and tests here")
+    parsers = pipeline.add_stages(stages)
+    for name in ("plan", "evidence", "local"):
+        parsers[name].add_argument("--kind", choices=KINDS, required=name != "plan")
+    for name in ("evidence", "local"):
+        parsers[name].add_argument("--id", required=name == "evidence")
     return parser.parse_args()
 
 def main():
     options = arguments()
+    out = getattr(options, "out", None)
     if options.stage == "list":
         return overview()
     if options.stage == "local":
-        return local(options)
-    if options.stage == "plan":
-        attempted = {k.rsplit("-", 1)[1] for k in options.attempted.read_text().split() if "-" in k} if options.attempted else set()
-        rows, notes = plan(options.repo or None, options.kind, attempted)
+        local(options)
+    elif options.stage == "plan":
+        rows, notes = plan(options.repo or None, options.kind, pipeline.attempted_ids(options.attempted))
         summarize(notes)
         emit("matrix", json.dumps(rows))
         emit("count", len(rows))
-        return 0
-    out = options.out
-    if options.stage == "evidence":
-        out.mkdir(parents=True, exist_ok=True)
-        (out / "evidence.json").write_text(json.dumps(evidence(options.repo, options.kind, options.id)), encoding="utf-8")
-        return 0
-    if options.stage == "propose":
-        data = json.loads((out / "evidence.json").read_text(encoding="utf-8"))
+    elif options.stage == "evidence":
+        pipeline.save_evidence(out, evidence(options.repo, options.kind, options.id))
+    elif options.stage == "propose":
+        data = pipeline.load_evidence(out)
         with tempfile.TemporaryDirectory() as directory:
             result, patch = propose(data, directory)
-        save(out, data, result, patch)
+        pipeline.save(out, data, result, patch)
         emit("state", result["state"])
         summarize([f"{data['repo']} {data['kind']}: {result['state']}"])
         # A usage limit or outage should be visible and must not count as an attempt.
         return 1 if result["state"] == "agent-unavailable" else 0
-    saved = json.loads((out / "result.json").read_text(encoding="utf-8"))
-    data, result = saved["data"], saved["result"]
-    if options.stage == "normalize":
-        patch, resolved = normalize(data, result, (out / "fix.patch").read_bytes(), options.work)
+    elif options.stage == "normalize":
+        data, result = pipeline.load_saved(out)
+        patch, resolved = pipeline.with_verdict(lambda: normalize(data, result, (out / "fix.patch").read_bytes(), options.work))
         (out / "verified.patch").write_bytes(patch)
         (out / "resolved.json").write_text(json.dumps(resolved), encoding="utf-8")
     elif options.stage == "test":
+        data, _ = pipeline.load_saved(out)
         tree = Tree(options.work)
-        run_stage(data["repo"], tree, owners(tree, paths(data)), "verify")
+        pipeline.with_verdict(lambda: run_stage(data["repo"], tree, owners(tree, paths(data)), "verify"))
     elif options.stage == "publish":
+        data, result = pipeline.load_saved(out)
         with tempfile.TemporaryDirectory() as directory:
             url = publish(data, result, (out / "verified.patch").read_bytes(), json.loads((out / "resolved.json").read_text()), directory)
         summarize([f"{data['repo']} {data['kind']}: {url or 'a pull request already exists'}"])

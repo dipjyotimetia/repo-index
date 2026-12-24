@@ -8,6 +8,7 @@ import base64
 import json
 import re
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 import agent
@@ -15,6 +16,8 @@ from common import OWNER, ROOT, api, check_catalog, public_repo
 
 PROPOSABLE_MATURITY = ["active", "earlier", "experimental", "research", "specification"]
 MAX_PER_RUN = 5
+# One entry can take an hour if both providers time out; the workflow allows 140 minutes.
+START_WITHIN = 70 * 60
 
 def schema(taxonomy):
     text = {"type": "string"}
@@ -73,32 +76,40 @@ def ground(proposal, data):
 
 def propose(names, taxonomy):
     accepted, skipped, broken = [], [], []
+    started = time.monotonic()
     with tempfile.TemporaryDirectory() as empty:
         for name in names:
-            data = collect(name)
-            question = prompt() + "\n\n" + agent.untrusted("repository", json.dumps(data, indent=1, ensure_ascii=False))
+            if time.monotonic() - started > START_WITHIN:
+                skipped.append({"repo": name, "reason": "the run was out of time"})
+                continue
             try:
+                data = collect(name)
+                question = prompt() + "\n\n" + agent.untrusted("repository", json.dumps(data, indent=1, ensure_ascii=False))
                 provider, answer = agent.run(question, schema(taxonomy), empty)
                 accepted.append(ground(answer, data))
                 print(f"{name}: drafted by {provider}")
             except ValueError as error:
                 skipped.append({"repo": name, "reason": str(error)})
                 print(f"{name}: skipped, {error}")
-            except agent.AgentError as error:
-                broken.append(f"{name}: {error}")
+            except agent.SecretLeak:
+                raise
+            except RuntimeError as error:
+                broken.append({"repo": name, "reason": "no agent answer" if isinstance(error, agent.AgentError) else "it could not be read"})
+                print(f"::warning::{name}: {error}")
     if broken and not accepted:
-        raise agent.AgentError("; ".join(broken))
-    skipped += [{"repo": b.split(":", 1)[0], "reason": "no agent answer"} for b in broken]
-    return {"accepted": accepted, "skipped": skipped}
+        raise RuntimeError("; ".join(f"{b['repo']}: {b['reason']}" for b in broken))
+    return {"accepted": accepted, "skipped": skipped + broken}
 
 def prompt():
     return (ROOT / "prompts/curate.md").read_text(encoding="utf-8")
 
 def merge(projects, accepted):
-    """Update entries in place; `featured` always stays a human decision."""
+    """Update existing entries; adding a repository or featuring one stays a human decision."""
     entries = {p["repo"]: dict(p) for p in projects}
     for entry in accepted:
-        current = entries.get(entry["repo"], {"featured": False})
+        if entry["repo"] not in entries:
+            raise ValueError(f"Not in the catalogue: {entry['repo']}")
+        current = entries[entry["repo"]]
         entries[entry["repo"]] = {k: {**current, **entry}[k] for k in ("repo", "category", "maturity", "featured", "summary", "technologies", "docs")}
     return list(entries.values())
 
@@ -114,7 +125,7 @@ def main():
         options.file.write_text(json.dumps(propose(names, taxonomy), indent=2, ensure_ascii=False), encoding="utf-8")
         return
     accepted = json.loads(options.file.read_text(encoding="utf-8"))["accepted"]
-    (ROOT / "catalog/projects.yaml").write_text(json.dumps(merge(projects, accepted), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (ROOT / "catalog/projects.json").write_text(json.dumps(merge(projects, accepted), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     check_catalog()
     print(f"Applied {len(accepted)} proposals")
 

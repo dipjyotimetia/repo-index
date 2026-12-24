@@ -29,9 +29,10 @@ def in_range(version, vulnerable):
             return False
     return True
 
-def _go(directory, name):
-    block, found = "", []
-    for line in (directory / "go.mod").read_text(encoding="utf-8").splitlines():
+def go_directives(text):
+    """Yield each go.mod directive as a list of words, with blocks flattened."""
+    block = ""
+    for line in text.splitlines():
         words = line.split("//")[0].replace("(", " ( ").split()
         if not words:
             continue
@@ -40,10 +41,11 @@ def _go(directory, name):
         elif words[0] == ")":
             block = ""
         else:
-            verb, rest = (block, words) if block else (words[0], words[1:])
-            if verb == "require" and rest[0] == name:
-                found.append(rest[1])
-    return found
+            yield [block, *words] if block else words
+
+def _go(directory, name):
+    text = (directory / "go.mod").read_text(encoding="utf-8")
+    return [words[2] for words in go_directives(text) if words[0] == "require" and words[1] == name]
 
 def _npm(directory, name):
     packages = json.loads((directory / "package-lock.json").read_text(encoding="utf-8")).get("packages", {})

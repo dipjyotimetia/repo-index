@@ -11,7 +11,8 @@ on:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: { required: false }
       CODEX_ACCESS_TOKEN: { required: false }
-      AGENT_APP_PRIVATE_KEY: { required: true }
+      AGENT_APP_PRIVATE_KEY: { required: false } # Live mode only.
+      AGENT_READER_APP_PRIVATE_KEY: { required: true }
 permissions: {}
 jobs:
   propose:
@@ -30,8 +31,9 @@ jobs:
         id: reader
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          client-id: ${{ vars.AGENT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          # A separate app that cannot write, because this job also holds the subscription.
+          client-id: ${{ vars.AGENT_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_READER_APP_PRIVATE_KEY }}
           repositories: ${{ inputs.repo }}
           permission-contents: read
           permission-pull-requests: read
@@ -52,11 +54,8 @@ jobs:
           CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
           AGENT_CLAUDE_MODEL: ${{ vars.AGENT_CLAUDE_MODEL }}
           AGENT_CODEX_MODEL: ${{ vars.AGENT_CODEX_MODEL }}
-      # Remembers the attempt. GitHub drops it after about a week, which allows a retry.
-      - run: date -u > .security-attempt
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/mark-attempt
         with:
-          path: .security-attempt
           key: security-attempt-${{ inputs.mode }}-${{ inputs.id }}
       # Only a reviewed fix that is about to become a public pull request.
       - if: inputs.mode == 'live' && steps.propose.outputs.state == 'ready'
@@ -79,24 +78,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/toolchains
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: ./.github/actions/verify-fix
         with:
-          name: proposal-${{ inputs.id }}
-          path: ${{ runner.temp }}/security
-      - name: Upgrade packages and refresh lockfiles
-        run: python scripts/security.py normalize --out "$RUNNER_TEMP/security" --work "$RUNNER_TEMP/work"
-      # Uploaded before any project code runs, so tests cannot rewrite it.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: verified-${{ inputs.id }}
-          path: |
-            ${{ runner.temp }}/security/verified.patch
-            ${{ runner.temp }}/security/resolved.json
-          if-no-files-found: error
-          retention-days: 1
-      - name: Build and test
-        run: python scripts/security.py test --out "$RUNNER_TEMP/security" --work "$RUNNER_TEMP/work"
+          script: security
+          id: ${{ inputs.id }}
   publish:
     needs: verify
     runs-on: ubuntu-latest

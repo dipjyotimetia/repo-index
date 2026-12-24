@@ -137,7 +137,7 @@ def run(prompt, schema, cwd, edit=False, order=None, reset=None):
 
     reset() is called before a fallback so a partial edit never mixes with the next provider's.
     """
-    policy = load("catalog/maintenance.yaml")["agent"]
+    policy = load("catalog/maintenance.json")["agent"]
     limits = policy["limits"]
     order = [p for p in (order or policy["providers"]) if available(p)]
     if not order:

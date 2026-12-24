@@ -51,25 +51,19 @@ jobs:
         id: reader
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
-          client-id: ${{ vars.AGENT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+          client-id: ${{ vars.AGENT_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AGENT_READER_APP_PRIVATE_KEY }}
           # Every repository the app is installed on; the script reads only the allowlisted ones.
           owner: ${{ github.repository_owner }}
           permission-contents: read
           permission-pull-requests: read
           permission-security-events: read
           permission-vulnerability-alerts: read
-      - name: List recent attempts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RETRY: ${{ inputs.retry }}
-        run: |
-          touch "$RUNNER_TEMP/attempted"
-          if [ "$RETRY" != true ]; then
-            # Only main's caches count, so a pull request cannot fake an attempt.
-            gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&key=security-attempt-$MODE-&per_page=100" \
-              --jq '.actions_caches[].key' > "$RUNNER_TEMP/attempted"
-          fi
+      - uses: ./.github/actions/list-attempts
+        with:
+          prefix: security-attempt-${{ env.MODE }}-
+          file: ${{ runner.temp }}/attempted
+          retry: ${{ inputs.retry }}
       - id: plan
         env:
           GH_TOKEN: ${{ steps.reader.outputs.token }}
@@ -96,3 +90,4 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
       AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      AGENT_READER_APP_PRIVATE_KEY: ${{ secrets.AGENT_READER_APP_PRIVATE_KEY }}

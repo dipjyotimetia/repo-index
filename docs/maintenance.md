@@ -5,14 +5,14 @@
 | Refresh public catalogue | weekly | PR in this repository | nothing |
 | Read-only maintenance audit | weekly | artifact only | nothing |
 | Agent catalogue curation | on demand; weekly if enabled | PR in this repository | subscription |
-| Agent dependency repair | on demand; daily if enabled | one commit and one comment on a bot PR | subscription, GitHub App |
-| Agent security fixes | on demand; daily if enabled | one PR per group of alerts | subscription, GitHub App |
+| Agent dependency repair | on demand; daily if enabled | one commit and one comment on a bot PR | subscription, two GitHub Apps |
+| Agent security fixes | on demand; daily if enabled | one PR per group of alerts | subscription, two GitHub Apps |
 
 Everything except the agent steps is plain Python with no dependencies. Agents are used only where judgement is needed: describing a repository, diagnosing a failed update, and reviewing a proposed fix.
 
 ## Set up the agents
 
-1. **Choose a subscription credential** and add it as a repository secret. You can add both: Claude is tried first, Codex is the fallback, and each reviews the other's fixes. Change the order in `catalog/maintenance.yaml`.
+1. **Choose a subscription credential** and add it as a repository secret. You can add both: Claude is tried first, Codex is the fallback, and each reviews the other's fixes. Change the order in `catalog/maintenance.json`.
 
    | Secret | Plan | Create it with |
    | --- | --- | --- |
@@ -22,12 +22,19 @@ Everything except the agent steps is plain Python with no dependencies. Agents a
    **ChatGPT Plus and Pro cannot run Codex here.** OpenAI [says not to use](https://learn.chatgpt.com/docs/auth/ci-cd-auth) a ChatGPT login (`auth.json`) in public repositories, and this one is public. Use the local command below instead. Metered API keys are never passed to an agent, so a run cannot create API charges.
 2. Run **Check agent credentials**.
 3. Run **Agent dependency repair** in `dry-run` mode. It runs the whole pipeline and writes the result to the job summary, without touching any pull request.
-4. **For live mode, create a GitHub App** with repository permissions Actions: read, Checks: read, Commit statuses: read, Contents: write, Pull requests: write. For security fixes add Dependabot alerts: read and Code scanning alerts: read. Install it only on the repositories in `catalog/maintenance.yaml`. Set the variable `AGENT_APP_CLIENT_ID` and the secret `AGENT_APP_PRIVATE_KEY`. Dry runs work without it, but failure logs may be missing.
+4. **Create two GitHub Apps** and install both only on the repositories in `catalog/maintenance.json`. They are separate so that the job holding your subscription never holds a key that can write.
+
+   | App | Repository permissions | Variable | Secret |
+   | --- | --- | --- | --- |
+   | Reader | read: Actions, Checks, Commit statuses, Contents, Pull requests, Dependabot alerts, Code scanning alerts | `AGENT_READER_APP_CLIENT_ID` | `AGENT_READER_APP_PRIVATE_KEY` |
+   | Writer | write: Contents, Pull requests | `AGENT_APP_CLIENT_ID` | `AGENT_APP_PRIVATE_KEY` |
+
+   Repair dry runs work without either, but failure logs may be missing. Security dry runs need the reader. Live mode needs both.
 5. **Turn on schedules** with repository variables: `AGENT_REPAIR_MODE` and `AGENT_SECURITY_MODE` = `dry-run` or `live`, and `AGENT_CURATION` = `on`. Unset means off. `AGENT_CLAUDE_MODEL` and `AGENT_CODEX_MODEL` optionally pick a model.
 
 ## Dependency updates with Renovate
 
-Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate), choose *Only select repositories*, and select the ones listed in `catalog/maintenance.yaml`. Any other repository the app can see gets a "Configure Renovate" pull request. A private repository can use the preset too, but never add it to this repository: the catalogue, the audit report and the repair logs are public. Its PRs come from `renovate[bot]`, which `catalog/maintenance.yaml` already accepts. The app in step 4 above is separate: it lets this repository push fixes.
+Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate), choose *Only select repositories*, and select the ones listed in `catalog/maintenance.json`. Any other repository the app can see gets a "Configure Renovate" pull request. A private repository can use the preset too, but never add it to this repository: the catalogue, the audit report and the repair logs are public. Its PRs come from `renovate[bot]`, which `catalog/maintenance.json` already accepts. The apps in step 4 above are separate: they let this repository push fixes.
 
 [`default.json`](../default.json) is a shared preset: weekly, five-day cooldown, one PR per ecosystem for minor and patch updates, separate majors, no automerge. To move another repository to it, delete `.github/dependabot.yml` and add `renovate.json`, carrying over any ignore rules:
 
@@ -50,14 +57,14 @@ flowchart LR
   publish --> human["target CI + human merge"]
 ```
 
-- **plan** picks open Dependabot or Renovate PRs in allowlisted repositories whose checks have finished and failed. It skips merge conflicts, PRs that change no supported manifest, and commits already attempted.
+- **plan** picks open Dependabot or Renovate PRs in allowlisted repositories whose checks have finished and failed. It skips archived repositories, merge conflicts, PRs that change no supported manifest, and commits already attempted.
 - **propose** gives the agent the failure logs and a checkout it can edit. A second agent then reviews the patch, using the other provider when both are configured. A rejection or a high-risk rating stops the patch.
-- **verify** refreshes lockfiles, then builds and tests. It has no secrets because it executes the updated dependency.
+- **verify** refreshes lockfiles, then builds and tests. It has no secrets because it executes the updated dependency. Package downloads are tried three times. If the job stops before it can judge the fix, nothing is recorded and the next run tries again.
 - **publish** checks the patch again and creates one signed commit that GitHub refuses if the branch has moved. It then comments with the root cause. If there is no safe fix, only the diagnosis is posted.
 
-Nothing is merged, approved or force-pushed. `scripts/patch_policy.py` discards any patch that touches CI, agent instructions or ownership files, changes executables, symlinks or binaries, deletes tests, adds a skip or lint-suppression marker, reverts the update, or exceeds the size limits.
+Nothing is merged, approved or force-pushed. `scripts/patch_policy.py` discards any patch that touches CI, agent instructions or ownership files, changes executables, symlinks or binaries, deletes or shortens tests, adds a skip, build-tag or lint-suppression marker, edits a lockfile by hand, reverts the update, or exceeds the size limits. In a manifest, only dependency versions from the registry may change: scripts, tool settings, `replace` and git or URL sources are rejected. Changes to test runner configuration files are left to the reviewer and to you.
 
-Limits, provider order and per-module `verify` commands live in `catalog/maintenance.yaml`. Defaults: 3 PRs per run, 2 attempts per PR, one agent at a time, 30 minutes per agent call. An override replaces the default commands for one module, for example `go:.` or `npm:frontend`; use it where tests need a database or cluster.
+Limits, provider order and per-module `verify` commands live in `catalog/maintenance.json`. Defaults: 3 PRs per run, 2 attempts per PR, one agent at a time, 30 minutes per agent call. A dry run posts no comment, so it remembers a commit for about a week instead; use the `retry` input to repeat it sooner. An override replaces the default commands for one module, for example `go:.` or `npm:frontend`; use it where tests need a database or cluster.
 
 | Ecosystem | Default checks |
 | --- | --- |
@@ -69,12 +76,12 @@ Limits, provider order and per-module `verify` commands live in `catalog/mainten
 
 ## Security alerts
 
-**Agent security fixes** checks open Dependabot and code scanning alerts in every repository in `catalog/maintenance.yaml`. It uses the same jobs, patch policy and limits as a repair, but opens a new pull request from the default branch. It needs the GitHub App even for a dry run, because alerts cannot be read without it. If the app already exists, add the two permissions and accept the change on its installation page.
+**Agent security fixes** checks open Dependabot and code scanning alerts in every repository in `catalog/maintenance.json`. It uses the same jobs, patch policy and limits as a repair, but opens a new pull request from the default branch. It needs the reader app even for a dry run, because alerts cannot be read without it.
 
 - **One PR at a time** per repository and alert type. Dependabot alerts are grouped by module, code scanning alerts by rule, most severe first, up to 10 per PR.
 - **Dependabot:** the agent edits manifests and any code the new version breaks. Then `go get`, `npm update` or `uv lock` upgrades what is left. The PR lists only alerts whose vulnerable version is gone from the lockfile. Alerts that an open Renovate or Dependabot PR already covers are skipped.
 - **Code scanning:** the agent fixes the cause and a second agent checks it. The scanner is not rerun here, so check its result on the pull request. Suppression comments and scanner configuration changes are discarded.
-- **Retries:** a group that already had a PR is not proposed again, even if you closed it. A group that failed is retried after about a week, or at once with the `retry` input.
+- **Retries:** a group that already had a PR is not proposed again, even if you closed it. A group that failed is retried after about a week, or at once with the `retry` input. If publishing fails, the new branch is removed again; a branch left by a cancelled run is reported and blocks that group until you delete it.
 
 **Alerts are private, but this repository's logs and artifacts are public.** Runs print only repository, alert type and outcome, which still shows that a repository has an open alert. A dry run stops after the review and shows only whether a fix was found; build and test run only in live mode. In live mode a reviewed fix is a public artifact for one day, even if its tests then fail. To see details, use your own machine:
 
@@ -86,7 +93,7 @@ GH_TOKEN=$(gh auth token) python scripts/security.py list
 GH_TOKEN=$(gh auth token) python scripts/security.py local --repo typhon --kind code-scanning
 ```
 
-`UNKNOWN` in a run means the alerts could not be read: the feature is off in that repository or the app lacks a permission. It does not mean there are none.
+`UNKNOWN` in a run means the alerts could not be read: the feature is off in that repository, it was never scanned, or the app lacks a permission. It does not mean there are none.
 
 These alerts are left to you: workflow files, Dockerfiles and other protected or unsupported files, Gradle and Maven dependencies, and packages without a patched version.
 
@@ -123,10 +130,10 @@ The README animation is made with [Archify](https://github.com/tt-a1i/archify) 3
 
 ## Public data
 
-The refresh looks up only the repositories in `catalog/projects.yaml` and their latest stable GitHub release; it never lists or adds others. Transient errors are retried; remaining errors fail the run without rewriting the snapshot. A repository that was renamed, deleted or made private stops the refresh, and the error names it.
+The refresh looks up only the repositories in `catalog/projects.json` and their latest stable GitHub release; it never lists or adds others. Transient errors are retried; remaining errors fail the run without rewriting the snapshot. A repository that was renamed, deleted or made private stops the refresh, and the error names it.
 
 The README shows each repository's latest tag as a live badge from [shields.io](https://shields.io), so a new tag appears there without a refresh, once the badge and GitHub image caches expire. A project added to the catalogue gets its badge automatically. The site, `catalog.json` and `llms.txt` use the weekly release data.
 
 The audit reports observed failures, pending or unknown, and no observed failure. It never declares a repository healthy, and reports contain no logs, PR text or secrets.
 
-For the refresh and curation PRs, allow GitHub Actions to create pull requests in the repository settings. PRs opened with the default token do not trigger other workflows, so both workflows validate and test before opening one.
+The site deploys from `main` with GitHub Pages set to *Source: GitHub Actions*. For the refresh and curation PRs, allow GitHub Actions to create pull requests in the repository settings. PRs opened with the default token do not trigger other workflows, so both workflows validate and test before opening one.

@@ -1,0 +1,11 @@
+# Open Source Engineering Lab
+
+> ${intro}
+
+${note}
+
+${projects}
+## Optional
+
+- [Catalogue as JSON](${site}catalog.json)
+- [Source and maintenance guide](${source})

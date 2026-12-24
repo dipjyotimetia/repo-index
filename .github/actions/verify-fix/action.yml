@@ -1,0 +1,36 @@
+name: Verify a proposed fix
+description: Refresh lockfiles, then build and test. Runs project code, so call it from a job without credentials.
+inputs:
+  script: { description: 'repair or security', required: true }
+  id: { description: Suffix of the artifact names, required: true }
+outputs:
+  verdict:
+    description: "'failed' when the fix itself did not hold up; empty after success or a runner problem"
+    value: ${{ steps.normalize.outputs.verdict || steps.test.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/toolchains
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: proposal-${{ inputs.id }}
+        path: ${{ runner.temp }}/fix
+    - id: normalize
+      shell: bash
+      env:
+        SCRIPT: ${{ inputs.script }}
+      run: python "scripts/$SCRIPT.py" normalize --out "$RUNNER_TEMP/fix" --work "$RUNNER_TEMP/work"
+    # Uploaded before any project code runs, so tests cannot rewrite it.
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: verified-${{ inputs.id }}
+        path: |
+          ${{ runner.temp }}/fix/verified.patch
+          ${{ runner.temp }}/fix/resolved.json
+        if-no-files-found: error
+        retention-days: 1
+    - id: test
+      shell: bash
+      env:
+        SCRIPT: ${{ inputs.script }}
+      run: python "scripts/$SCRIPT.py" test --out "$RUNNER_TEMP/fix" --work "$RUNNER_TEMP/work"
