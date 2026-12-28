@@ -1,6 +1,6 @@
 # Open Source Engineering Lab
 
-Dipjyoti Metia's maintained open-source projects: AI agents, MCP tooling, load testing and distributed systems.
+Dipjyoti Metia's maintained open-source projects: AI agents, API and MCP tooling, load testing and distributed systems.
 
 **[Browse the catalogue](https://dipjyotimetia.github.io/repo-index/)** · [Portfolio](https://dipjyoti.dev/) · [JSON](docs/catalog.json) · [llms.txt](docs/llms.txt)
 
@@ -12,12 +12,13 @@ Dipjyoti Metia's maintained open-source projects: AI agents, MCP tooling, load t
 | [**nightporter**](https://github.com/dipjyotimetia/nightporter)<br>[Docs](https://dipjyotimetia.github.io/nightporter/) | Self-hosted personal agent that runs around the clock, with sandboxed commands and human approvals. | TypeScript, Bun, SQLite, Docker, MCP | experimental | [![Latest tag of nightporter](https://img.shields.io/github/v/tag/dipjyotimetia/nightporter?sort=semver&label=&color=1f6f5c)](https://github.com/dipjyotimetia/nightporter/tags) |
 | [**deep-agent-action**](https://github.com/dipjyotimetia/deep-agent-action)<br>[Docs](https://dipjyoti.dev/projects/deep-agent-action/) | GitHub Action that takes an issue or PR comment, plans and edits the code, runs your tools and opens a pull request. | TypeScript, Bun, GitHub Actions, Deep Agents | active | [![Latest tag of deep-agent-action](https://img.shields.io/github/v/tag/dipjyotimetia/deep-agent-action?sort=semver&label=&color=1f6f5c)](https://github.com/dipjyotimetia/deep-agent-action/tags) |
 
-## MCP tooling
+## API & MCP tooling
 
 | Project | What it does | Built with | Status | Latest tag |
 | --- | --- | --- | --- | --- |
 | [**kafka-avro-mcp**](https://github.com/dipjyotimetia/kafka-avro-mcp) | Generates fixed-topic MCP producer tools in Go from Avro event contracts. | Go, Kafka, Avro, MCP | active | [![Latest tag of kafka-avro-mcp](https://img.shields.io/github/v/tag/dipjyotimetia/kafka-avro-mcp?sort=semver&label=&color=1f6f5c)](https://github.com/dipjyotimetia/kafka-avro-mcp/tags) |
 | [**openapi-go-mcp**](https://github.com/dipjyotimetia/openapi-go-mcp)<br>[Docs](https://dipjyoti.dev/projects/openapi-go-mcp/) | Generates a Go MCP server from an OpenAPI 3.x or Swagger 2.0 specification. | Go, OpenAPI, MCP | active | [![Latest tag of openapi-go-mcp](https://img.shields.io/github/v/tag/dipjyotimetia/openapi-go-mcp?sort=semver&label=&color=1f6f5c)](https://github.com/dipjyotimetia/openapi-go-mcp/tags) |
+| [**restura**](https://github.com/dipjyotimetia/restura)<br>[Docs](https://docs.restura.dev/) | API client for REST, GraphQL, gRPC, streaming and MCP that runs on desktop, in the browser or self-hosted. | TypeScript, React, Electron, Cloudflare Workers, gRPC, MCP | active | [![Latest tag of restura](https://img.shields.io/github/v/tag/dipjyotimetia/restura?sort=semver&label=&color=1f6f5c)](https://github.com/dipjyotimetia/restura/tags) |
 
 ## Performance & reliability
 

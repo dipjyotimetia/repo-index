@@ -71,6 +71,22 @@
     "docs": null
   },
   {
+    "repo": "restura",
+    "category": "api",
+    "maturity": "active",
+    "featured": false,
+    "summary": "API client for REST, GraphQL, gRPC, streaming and MCP that runs on desktop, in the browser or self-hosted.",
+    "technologies": [
+      "TypeScript",
+      "React",
+      "Electron",
+      "Cloudflare Workers",
+      "gRPC",
+      "MCP"
+    ],
+    "docs": "https://docs.restura.dev/"
+  },
+  {
     "repo": "typhon",
     "category": "reliability",
     "maturity": "experimental",

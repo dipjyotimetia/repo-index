@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -120,16 +121,31 @@ def commands(repo, profile, directory, stage):
     return override.get(f"{profile}:{directory}", PROFILES[profile]["verify"])
 
 
+def pinned_npm(directory):
+    """`npm` at the exact version the project pins, because engine-strict projects refuse any other."""
+    try:
+        pin = json.loads((directory / "package.json").read_text(encoding="utf-8")).get("packageManager")
+    except (OSError, ValueError, AttributeError):
+        return "npm"
+    # The value reaches a shell and comes from the project, so accept only a plain version.
+    match = re.fullmatch(
+        r"npm@([0-9]+\.[0-9]+\.[0-9]+)(\+[a-z0-9]+\.[A-Za-z0-9]+)?", pin if isinstance(pin, str) else ""
+    )
+    return f"npx --yes npm@{match[1]}" if match else "npm"
+
+
 def run_stage(repo, tree, targets, stage):
     env = project_env()
     for profile, directory in targets:
+        npm = pinned_npm(tree.src / directory)
         for line in commands(repo, profile, directory, stage):
             attempts = FETCH_ATTEMPTS if line.startswith(FETCHES) else 1
             for attempt in range(1, attempts + 1):
                 print(f"[{profile}:{directory}] {line}", flush=True)
                 # Commands come from this repository's reviewed policy, never from the agent or the PR.
+                # Of the project's own values, only its npm version is used.
                 if not subprocess.run(
-                    ["bash", "-euo", "pipefail", "-c", line],
+                    ["bash", "-euo", "pipefail", "-c", re.sub(r"^npm(?= )", npm, line)],
                     cwd=tree.src / directory,
                     env=env,
                     stdin=subprocess.DEVNULL,

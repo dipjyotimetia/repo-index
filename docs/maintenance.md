@@ -46,6 +46,7 @@ Renovate opens the update PRs; the repair agent only looks at the ones that fail
 Renovate merges minor, patch, pin and digest updates itself once every check on the pull request has passed. No approval is involved, because no repository requires one. It leaves these to you:
 
 - major updates
+- a GitHub Action whose version stayed the same but whose commit changed, which is what a tampered tag looks like
 - container images, which may be newer than the cooldown and which the checks often do not run
 - the agent CLIs in `tools/package.json`, which run with a subscription credential
 - a pull request with a failed check, no checks at all, or a commit from anyone else, such as the repair agent
@@ -53,6 +54,8 @@ Renovate merges minor, patch, pin and digest updates itself once every check on 
 To opt a repository out, set `"automerge": false` in a rule for all packages (`"matchPackageNames": ["*"]`) at the end of its `packageRules`.
 
 Routine updates open on Mondays between midnight and 9 AM Melbourne time; security fixes open at any time. To get one sooner, tick it under "Awaiting Schedule" in the repository's *Dependency Dashboard* issue.
+
+`restura` is the exception on merging: its `main` requires up-to-date branches, so Renovate only queues GitHub auto-merge there and restura's own merge lane keeps the pull request current.
 
 To move another repository to it, delete `.github/dependabot.yml` and add `renovate.json`, carrying over any ignore rules:
 
@@ -87,7 +90,7 @@ Limits, provider order and per-module `verify` commands live in `catalog/mainten
 | Ecosystem | Default checks |
 | --- | --- |
 | Go | build, vet, test |
-| npm | `npm ci`, build, test |
+| npm | `npm ci`, build, test, with the npm version pinned in `packageManager` if there is one |
 | Bun | frozen install, then the typecheck, build and test scripts that exist |
 | uv | `uv sync --frozen`, pytest |
 | Gradle | compile main and test code |

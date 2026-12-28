@@ -195,11 +195,49 @@
         "pubsub-emulator"
       ],
       "url": "https://github.com/dipjyotimetia/pubsub-emulator"
+    },
+    {
+      "agent_maintenance": true,
+      "archived": false,
+      "category": "api",
+      "docs": "https://docs.restura.dev/",
+      "featured": false,
+      "language": "TypeScript",
+      "latest_release": "v1.33.0",
+      "license": "MIT",
+      "maturity": "active",
+      "release_status": "available",
+      "repo": "restura",
+      "repo_id": "1097577818",
+      "summary": "API client for REST, GraphQL, gRPC, streaming and MCP that runs on desktop, in the browser or self-hosted.",
+      "technologies": [
+        "TypeScript",
+        "React",
+        "Electron",
+        "Cloudflare Workers",
+        "gRPC",
+        "MCP"
+      ],
+      "topics": [
+        "agent-orchestration",
+        "agentic",
+        "agentic-ai",
+        "agentic-workflow",
+        "agents",
+        "api-client",
+        "genai",
+        "generative-ai",
+        "grpc",
+        "http-client",
+        "kafka",
+        "mcp-client"
+      ],
+      "url": "https://github.com/dipjyotimetia/restura"
     }
   ],
   "taxonomy": {
     "agents": "AI agents",
-    "api": "MCP tooling",
+    "api": "API & MCP tooling",
     "distributed": "Distributed systems",
     "reliability": "Performance & reliability"
   }
