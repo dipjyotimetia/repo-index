@@ -39,9 +39,13 @@ Each workflow writes its result to the summary on its run page: what was looked 
 
 ## Dependency updates with Renovate
 
-Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate), choose *Only select repositories*, and select the ones listed in `catalog/maintenance.json`. Any other repository the app can see gets a "Configure Renovate" pull request. A private repository can use the preset too, but never add it to this repository: the catalogue, the audit report and the repair logs are public. Its PRs come from `renovate[bot]`, which `catalog/maintenance.json` already accepts. The apps in step 4 above are separate: they let this repository push fixes.
+Renovate opens the update PRs; the repair agent only looks at the ones that fail. **You do not create a GitHub App for Renovate.** Install Mend's hosted [Renovate app](https://github.com/apps/renovate), choose *Only select repositories*, and select the ones listed in `catalog/maintenance.json`. Any other repository the app can see gets a "Configure Renovate" pull request. Installing it on *All repositories* instead starts it in [Silent mode](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/), where it finds updates but opens nothing: switch the mode to Interactive in the [Mend dashboard](https://developer.mend.io). A private repository can use the preset too, but never add it to this repository: the catalogue, the audit report and the repair logs are public. Its PRs come from `renovate[bot]`, which `catalog/maintenance.json` already accepts. The apps in step 4 above are separate: they let this repository push fixes.
 
-[`default.json`](../default.json) is a shared preset: weekly, five-day cooldown, one PR per ecosystem for minor and patch updates, separate majors, no automerge. To move another repository to it, delete `.github/dependabot.yml` and add `renovate.json`, carrying over any ignore rules:
+[`default.json`](../default.json) is a shared preset: weekly, five-day cooldown, one PR per ecosystem for minor and patch updates, separate majors, no automerge. Container images from registries that publish no release dates, such as GHCR, skip the cooldown, because Renovate would otherwise hold them forever.
+
+Routine updates open on Mondays between midnight and 9 AM Melbourne time; security fixes open at any time. To get one sooner, tick it under "Awaiting Schedule" in the repository's *Dependency Dashboard* issue.
+
+To move another repository to it, delete `.github/dependabot.yml` and add `renovate.json`, carrying over any ignore rules:
 
 ```json
 {
