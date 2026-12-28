@@ -7,6 +7,7 @@
   "labels": ["dependencies"],
   "automerge": false,
   "prConcurrentLimit": 5,
+  "prHourlyLimit": 0,
   "minimumReleaseAge": "5 days",
   "internalChecksFilter": "strict",
   "postUpdateOptions": ["gomodTidy"],
@@ -20,6 +21,18 @@
       "description": "One pull request per ecosystem for minor and patch updates; majors stay separate",
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "groupName": "{{manager}} non-major"
+    },
+    {
+      "description": "Registries other than Docker Hub publish no release dates, so the cooldown would hold their images forever",
+      "matchDatasources": ["docker"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Every kmsg v2 release is retracted, so stay on v1",
+      "matchDatasources": ["go"],
+      "matchPackageNames": ["github.com/twmb/franz-go/pkg/kmsg"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     }
   ]
 }
