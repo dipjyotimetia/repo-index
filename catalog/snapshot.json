@@ -12,7 +12,7 @@
     "deep-agent-action": {
       "archived": false,
       "language": "TypeScript",
-      "latest_release": "v1.1.0",
+      "latest_release": "v1.2.0",
       "license": "MIT",
       "release_status": "available",
       "repo_id": "1263896562",
@@ -39,9 +39,9 @@
     "nightporter": {
       "archived": false,
       "language": "TypeScript",
-      "latest_release": null,
+      "latest_release": "v0.4.0",
       "license": "MIT",
-      "release_status": "none",
+      "release_status": "available",
       "repo_id": "1457671285",
       "topics": []
     },
