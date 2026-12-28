@@ -3,9 +3,10 @@
   "extends": ["github>dipjyotimetia/repo-index"],
   "packageRules": [
     {
-      "description": "Review agent CLI updates on their own: they run with a subscription credential",
+      "description": "Review agent CLI updates by hand, on their own: they run with a subscription credential",
       "matchFileNames": ["tools/package.json"],
-      "groupName": "agent CLIs"
+      "groupName": "agent CLIs",
+      "automerge": false
     }
   ]
 }
