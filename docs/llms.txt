@@ -7,8 +7,8 @@ Status is an editorial label, not a promise of support. Releases are stable GitH
 ## AI agents
 
 - [agent-knowledge-factory](https://github.com/dipjyotimetia/agent-knowledge-factory): Serves approved knowledge to coding and testing agents, and turns the gaps they report into reviewed fixes. Built with Go, PostgreSQL, pgvector, Temporal, MCP. Status: research. Release: none yet. Docs: [agent-knowledge-factory docs](https://dipjyotimetia.github.io/agent-knowledge-factory/).
-- [nightporter](https://github.com/dipjyotimetia/nightporter): Self-hosted personal agent that runs around the clock, with sandboxed commands and human approvals. Built with TypeScript, Bun, SQLite, Docker, MCP. Status: experimental. Release: none yet. Docs: [nightporter docs](https://dipjyotimetia.github.io/nightporter/).
-- [deep-agent-action](https://github.com/dipjyotimetia/deep-agent-action): GitHub Action that takes an issue or PR comment, plans and edits the code, runs your tools and opens a pull request. Built with TypeScript, Bun, GitHub Actions, Deep Agents. Status: active. Release: v1.1.0. Docs: [deep-agent-action docs](https://dipjyoti.dev/projects/deep-agent-action/).
+- [nightporter](https://github.com/dipjyotimetia/nightporter): Self-hosted personal agent that runs around the clock, with sandboxed commands and human approvals. Built with TypeScript, Bun, SQLite, Docker, MCP. Status: experimental. Release: v0.4.0. Docs: [nightporter docs](https://dipjyotimetia.github.io/nightporter/).
+- [deep-agent-action](https://github.com/dipjyotimetia/deep-agent-action): GitHub Action that takes an issue or PR comment, plans and edits the code, runs your tools and opens a pull request. Built with TypeScript, Bun, GitHub Actions, Deep Agents. Status: active. Release: v1.2.0. Docs: [deep-agent-action docs](https://dipjyoti.dev/projects/deep-agent-action/).
 
 ## MCP tooling
 
