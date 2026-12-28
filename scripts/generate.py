@@ -6,9 +6,7 @@ from string import Template
 
 from common import OWNER, ROOT, check_catalog, load, load_snapshot, run, write
 
-INTRO = (
-    "Dipjyoti Metia's maintained open-source projects: AI agents, MCP tooling, load testing and distributed systems."
-)
+INTRO = "Dipjyoti Metia's maintained open-source projects: AI agents, API and MCP tooling, load testing and distributed systems."
 NOTE = "Status is an editorial label, not a promise of support. Releases are stable GitHub releases. The banking system and its data are synthetic."
 SITE = f"https://{OWNER}.github.io/repo-index/"
 SOURCE = f"https://github.com/{OWNER}/repo-index"

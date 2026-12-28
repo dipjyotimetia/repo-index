@@ -72,6 +72,28 @@
         "pubsub-emulator"
       ]
     },
+    "restura": {
+      "archived": false,
+      "language": "TypeScript",
+      "latest_release": "v1.33.0",
+      "license": "MIT",
+      "release_status": "available",
+      "repo_id": "1097577818",
+      "topics": [
+        "agent-orchestration",
+        "agentic",
+        "agentic-ai",
+        "agentic-workflow",
+        "agents",
+        "api-client",
+        "genai",
+        "generative-ai",
+        "grpc",
+        "http-client",
+        "kafka",
+        "mcp-client"
+      ]
+    },
     "typhon": {
       "archived": false,
       "language": "Go",

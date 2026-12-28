@@ -25,6 +25,13 @@
       "automerge": true
     },
     {
+      "description": "The same action version with a new commit is what a repointed, possibly poisoned, tag looks like, so a person merges it",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest"],
+      "groupName": "github-actions digest",
+      "automerge": false
+    },
+    {
       "description": "Registries other than Docker Hub publish no release dates, so the cooldown would hold their images forever. Without it, a person merges images",
       "matchDatasources": ["docker"],
       "minimumReleaseAgeBehaviour": "timestamp-optional",

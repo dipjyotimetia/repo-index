@@ -1,6 +1,6 @@
 # Open Source Engineering Lab
 
-> Dipjyoti Metia's maintained open-source projects: AI agents, MCP tooling, load testing and distributed systems.
+> Dipjyoti Metia's maintained open-source projects: AI agents, API and MCP tooling, load testing and distributed systems.
 
 Status is an editorial label, not a promise of support. Releases are stable GitHub releases. The banking system and its data are synthetic.
 
@@ -10,10 +10,11 @@ Status is an editorial label, not a promise of support. Releases are stable GitH
 - [nightporter](https://github.com/dipjyotimetia/nightporter): Self-hosted personal agent that runs around the clock, with sandboxed commands and human approvals. Built with TypeScript, Bun, SQLite, Docker, MCP. Status: experimental. Release: v0.4.0. Docs: [nightporter docs](https://dipjyotimetia.github.io/nightporter/).
 - [deep-agent-action](https://github.com/dipjyotimetia/deep-agent-action): GitHub Action that takes an issue or PR comment, plans and edits the code, runs your tools and opens a pull request. Built with TypeScript, Bun, GitHub Actions, Deep Agents. Status: active. Release: v1.2.0. Docs: [deep-agent-action docs](https://dipjyoti.dev/projects/deep-agent-action/).
 
-## MCP tooling
+## API & MCP tooling
 
 - [kafka-avro-mcp](https://github.com/dipjyotimetia/kafka-avro-mcp): Generates fixed-topic MCP producer tools in Go from Avro event contracts. Built with Go, Kafka, Avro, MCP. Status: active. Release: v0.1.0.
 - [openapi-go-mcp](https://github.com/dipjyotimetia/openapi-go-mcp): Generates a Go MCP server from an OpenAPI 3.x or Swagger 2.0 specification. Built with Go, OpenAPI, MCP. Status: active. Release: v1.3.0. Docs: [openapi-go-mcp docs](https://dipjyoti.dev/projects/openapi-go-mcp/).
+- [restura](https://github.com/dipjyotimetia/restura): API client for REST, GraphQL, gRPC, streaming and MCP that runs on desktop, in the browser or self-hosted. Built with TypeScript, React, Electron, Cloudflare Workers, gRPC, MCP. Status: active. Release: v1.33.0. Docs: [restura docs](https://docs.restura.dev/).
 
 ## Performance & reliability
 

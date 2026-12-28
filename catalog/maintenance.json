@@ -7,7 +7,8 @@
     "distributed-systems",
     "agent-knowledge-factory",
     "pubsub-emulator",
-    "openapi-go-mcp"
+    "openapi-go-mcp",
+    "restura"
   ],
   "bot_accounts": [
     "dependabot[bot]",
@@ -30,6 +31,10 @@
       },
       "distributed-systems": {
         "npm:kubernetes/testing": ["npm ci --no-audit --no-fund"]
+      },
+      "restura": {
+        "npm:.": ["npm ci --ignore-scripts --no-audit --no-fund", "npm run type-check:all", "npm run build"],
+        "npm:docs-site": ["npm ci --ignore-scripts --no-audit --no-fund", "npm run check", "npm run build"]
       }
     }
   }

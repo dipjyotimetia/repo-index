@@ -638,6 +638,32 @@ class PipelineTests(Sandbox):
                     pipeline.run_stage("typhon", tree, [("npm", ".")], "verify")
                 self.assertEqual(tries, run.call_count)
 
+    def test_npm_project_runs_with_the_npm_it_pins(self):
+        manifest = self.tmp / "package.json"
+        tree = type("T", (), {"src": self.tmp})()
+        for text, expected in (
+            ('{"packageManager": "npm@12.1.0"}', "npx --yes npm@12.1.0 ci"),
+            ('{"packageManager": "npm@12.1.0+sha512.abc"}', "npx --yes npm@12.1.0 ci"),
+            ('{"packageManager": "npm@12; curl evil"}', "npm ci"),
+            ('{"packageManager": "pnpm@9.0.0"}', "npm ci"),
+            ('{"packageManager": {}}', "npm ci"),
+            ("[]", "npm ci"),
+            ("not json", "npm ci"),
+        ):
+            manifest.write_text(text)
+            with (
+                self.subTest(text),
+                patch.dict(patch_policy.PROFILES, {"npm": {"verify": ["npm ci"]}}),
+                patch("subprocess.run") as run,
+                patch("time.sleep"),
+                patch("builtins.print"),
+            ):
+                run.return_value.returncode = 1
+                with self.assertRaises(pipeline.VerificationFailed):
+                    pipeline.run_stage("typhon", tree, [("npm", ".")], "verify")
+                self.assertEqual(expected, run.call_args.args[0][-1])
+                self.assertEqual(3, run.call_count)
+
     def test_plan_gates(self):
         row = {"state": "failure-observed", "settled": True, "conflicted": False, "head": "b"}
         reason = lambda heads=(), paths=("go.mod",), **kw: repair.skip_reason(
